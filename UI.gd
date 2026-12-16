@@ -1,5 +1,4 @@
 extends Node2D
-const SUN = preload("res://art/sunset.png")
 const INK = "242039"
 const GOLD = "ffcd51"
 const PAPER = "fff2cb"
@@ -21,7 +20,6 @@ var stick_id = -2
 var bag_page = 0
 var previous = "title"
 var field
-var preview
 var sheet = 0
 var menu_message = ""
 const SHOPS = ["Shop", "Second-hand", "Dealership", "Furnishings"]
@@ -63,7 +61,7 @@ func open(next):
 		bag_page = 0
 		menu_message = ""
 	for child in get_children():
-		remove_child(child)
+		child.hide()
 		child.queue_free()
 	page = next
 	g.update_view()
@@ -89,10 +87,6 @@ func open(next):
 			field.max_length = 14
 			field.text = g.s.name
 			field.text_changed.connect(func(t): g.s.name = t)
-			preview = g.Art.new()
-			preview.g = g
-			add_child(preview)
-			preview.scale = Vector2(2, 2)
 			var options = [
 				["Mullet", "Hawk", "Long"],
 				["Coffee", "Gold", "Rust", "Silver", "Plum"],
@@ -381,7 +375,7 @@ func _input(e):
 			stick_id = id
 			move_stick(e.position)
 		elif id == -1:
-			g.face = (e.position - (g.p * 2 + g.art.position)).normalized()
+			g.face = g.art.aim(e.position)
 			trigger("Hit")
 	if (
 		(e is InputEventScreenDrag and touches.get(e.index) == "stick")
@@ -395,7 +389,6 @@ func _draw():
 		hud()
 		return
 	if page == "title":
-		draw_texture_rect(SUN, Rect2(0, 0, 800, 450), false)
 		box(462, 23, 312, 363, "241d39ed")
 		box(462, 23, 312, 5, GOLD)
 		for i in 2:
@@ -406,7 +399,8 @@ func _draw():
 		box(17, 397, 250, 33, INK)
 		txt(31, 420, "BREAKGOD  /  STUDIOS", 18, GOLD)
 		return
-	box(0, 0, 800, 450, "211f38")
+	if page != "create":
+		box(0, 0, 800, 450, "211f38")
 	box(50, 54, 700, 3, "4caa99")
 	txt(
 		70,
@@ -496,7 +490,15 @@ func hud():
 		box(55, 19 + i * 22, 136, 13, "523952")
 		box(55, 19 + i * 22, 1.36 * [g.s.hp, g.s.energy][i], 13, ["ff6660", "63dfab"][i])
 	txt(19, 81, "$" + str(g.s.cash), 18, GOLD)
-	txt(87, 81, "★".repeat(g.s.stars) + "☆".repeat(5 - g.s.stars), 18, GOLD)
+	for i in 5:
+		var star = PackedVector2Array()
+		for corner in 10:
+			var offset = Vector2.UP.rotated(corner * TAU / 10) * (8.6 if corner % 2 == 0 else 4)
+			star.append(Vector2(95 + 21 * i, 75) + offset)
+		if i < g.s.stars:
+			draw_colored_polygon(star, Color(GOLD))
+		star.append(star[0])
+		draw_polyline(star, Color(GOLD), 1.2, true)
 	box(211, 10, 270, 61, "241d39e6")
 	txt(222, 32, g.Chapter.TITLES[g.Chapter.chapter(g.s.step)], 15, GOLD)
 	txt(222, 55, g.Chapter.TASKS[g.s.step] if g.s.room < 0 else g.park.SIGNS[g.s.room], 14)
@@ -523,6 +525,7 @@ func hud():
 			for hub in [g.Legend.BOARD, g.Legend.ARENA, g.Legend.POND, g.Legend.TRADE, g.Legend.MOTORS]:
 				draw_circle(origin + hub * .16, 3, Color("e6a4ff"))
 		draw_circle(origin + g.p * .16, 4, Color.WHITE)
+	box(211, 71, 265 if g.s.stars else 65, 28, "241d39e6")
 	var minutes = int(g.s.world_time * 4)
 	txt(222, 93, "%02d:%02d" % [minutes / 60, minutes % 60], 16, GOLD)
 	if g.s.stars:

@@ -51,7 +51,6 @@ var encounters = Encounters.new()
 var roadblock = Rect2()
 var attack_kind = ""
 var impact_at = Vector2.ZERO
-var lighting = CanvasModulate.new()
 const FULL_GAME_UNLOCKED = false
 var installed_districts = [0]
 
@@ -99,11 +98,10 @@ var sound = true
 
 
 func _ready():
-	add_child(lighting)
 	add_child(park)
 	add_child(room)
-	add_child(art)
 	art.g = self
+	add_child(art)
 	var hud_layer = CanvasLayer.new()
 	add_child(hud_layer)
 	hud_layer.add_child(ui)
@@ -111,11 +109,6 @@ func _ready():
 	add_child(audio)
 	for kind in ["Hit", "Kick", "Throw"]:
 		hit_sounds[kind] = make_hit_sound(kind)
-	park.scale = Vector2(2, 2)
-	room.scale = park.scale
-	art.scale = park.scale
-	park.hide()
-	room.hide()
 	ui.open("title")
 
 
@@ -145,6 +138,7 @@ func start(state):
 	s.legend_version = state.get("legend_version", 0)
 	Legend.migrate(s)
 	legend.clear_run()
+	art.parked_yaw.clear()
 	encounters.deck.clear()
 	roadblock = Rect2()
 	p = Vector2(s.location[0], s.location[1])
@@ -178,15 +172,9 @@ func start(state):
 
 
 func update_view():
-	park.visible = s.room < 0 and ui.page not in ["title", "create"]
 	room.configure(s.room, installed_furniture())
 	var light = clampf((sin((s.world_time / DAY_LENGTH - .25) * TAU) + .42) * 1.1, 0, 1)
-	lighting.color = Color("647bb1").lerp(Color.WHITE, light) if park.visible else Color.WHITE
-	room.visible = s.room >= 0 and ui.page not in ["title", "create"]
-	park.position = -2 * camera.round() + Vector2(400, 225)
-	art.position = park.position if s.room < 0 else Vector2.ZERO
-	art.visible = park.visible or room.visible
-	art.queue_redraw()
+	art.sync(light)
 	ui.queue_redraw()
 
 
@@ -749,7 +737,7 @@ func impact(point, spec, item, kind):
 func show_impact(point, kind):
 	impact_at = point
 	freeze = .085
-	art.queue_redraw()
+	update_view()
 	if sound:
 		audio.stream = hit_sounds[kind]
 		audio.play()

@@ -258,6 +258,7 @@ func run():
 	g.ui.reset_touch()
 	check(g.ui.axis() == Vector2.ZERO and !g.ui.held("Run"), "focus recovery clears touch")
 	await test_legend()
+	check(test_miniatures() == true, "miniature suite completed")
 	g.audio.stop()
 	await create_timer(.25).timeout
 	print(count, " checks, ", failures, " failures")
@@ -266,7 +267,7 @@ func run():
 
 func press(label):
 	for child in g.ui.get_children():
-		if child is Button and child.text.begins_with(label) and !child.disabled:
+		if child is Button and child.visible and child.text.begins_with(label) and !child.disabled:
 			child.pressed.emit()
 			return true
 	return false
@@ -457,3 +458,58 @@ func test_legend():
 	for page in ["Work", "Arena", "Fish", "Statistics", "Furnishings", "Times"]:
 		g.ui.open(page)
 		await process_frame
+
+
+func test_miniatures():
+	var state = g.Chapter.fresh()
+	state.step = 11
+	state.owned = ["Mower", "Pickup", "Golf cart", "Utility buggy"]
+	state.location = [360, 190]
+	g.start(state)
+	var art = g.art
+	check(art.camera.projection == Camera3D.PROJECTION_ORTHOGONAL, "fixed orthographic view")
+	var direction = Vector2(3, -4).normalized()
+	var screen = art.project(g.p + direction * 30)
+	check(art.aim(screen).is_equal_approx(direction), "inverse projection preserves click direction")
+	check(art.project(g.p + Vector2.DOWN).y > art.project(g.p).y, "south stays down on screen")
+	var snapshot = var_to_bytes(g.s)
+	g.update_view()
+	check(var_to_bytes(g.s) == snapshot, "view refresh preserves save state")
+	var feet = art.actors[-1][0].position
+	check(art.camera.unproject_position(feet).distance_to(art.project(g.p)) < 2, "player stays over collision point")
+	g.p = g.park.doors[1] - Vector2(0, 59)
+	g.camera = g.p
+	g.update_view()
+	check(!art.buildings[1].visible and art.actors[-1][0].visible, "roof cutaway reveals player")
+	g.p = g.park.doors[1] + Vector2(0, 17)
+	g.camera = g.p
+	g.update_view()
+	check(art.buildings[1].visible, "roof returns on approach to door")
+	var buck = g.crowd[0]
+	buck.pos = g.p + Vector2.RIGHT * 22
+	buck.mode = g.Resident.Mode.DOWN
+	buck.timer = 4.35
+	g.update_view()
+	check(absf(art.actors[0][0].rotation.x) > 1.3, "knockdown animates resident")
+	var facing = art.camera.basis
+	for car in 4:
+		g.car = car
+		g.camera = g.vehicle(car)
+		g.p = g.camera
+		g.engine.facing = Vector2.LEFT
+		g.update_view()
+		var obj = art.props[30 + car][0]
+		check(obj.visible and obj.basis.z.is_equal_approx(Vector3.LEFT), "steering aligns model %d" % car)
+		check(art.camera.basis == facing, "vehicle leaves top-down axes fixed %d" % car)
+	g.car = -1
+	g.s.room = 0
+	g.s.furniture = g.Legend.FURNITURE.keys()
+	g.p = Vector2(200, 145)
+	g.update_view()
+	check(art.room_model.visible and !art.outdoors.visible, "interior replaces outdoor models")
+	g.s.room = -1
+	g.p = g.Legend.POND
+	g.camera = g.p
+	g.update_view()
+	check(!art.room_model.visible and art.outdoors.visible, "outdoor view restored")
+	return true
