@@ -155,7 +155,15 @@ func tick(game, dt):
 			destination += Vector2(24 * sin(game.clock / 10 + id), 0)
 		if id == 0 and game.s.step in [0, 1, 9, 10]:
 			destination = home
-		if gap.length() < 27:
+		# Residents give an infamous player space. Respected players can approach.
+		if id not in [0, 2, 9] and id < 10 and game.s.infamy >= 24:
+			var comfort = 23 if game.s.respect >= 12 else 43
+			if gap.length() < comfort:
+				destination = pos - gap.normalized() * 35
+				speed = 18
+		if destination == home and gap.length() < 27 and id == 0:
+			return
+		if gap.length() < 27 and speed == 22:
 			return
 	if gap.length() < 17 and cooldown <= 0:
 		if officer and game.dodge <= 0:

@@ -23,6 +23,8 @@ var previous = "title"
 var field
 var preview
 var sheet = 0
+var menu_message = ""
+const SHOPS = ["Shop", "Second-hand", "Dealership", "Furnishings"]
 
 
 func box(x, y, w, h, c):
@@ -59,6 +61,7 @@ func open(next):
 	reset_touch()
 	if next != page:
 		bag_page = 0
+		menu_message = ""
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -129,39 +132,49 @@ func open(next):
 					open(page)
 			)
 			button("Back", 275, 325, func(): open(previous))
-		"Bag", "Shop":
-			var items = g.GOODS.keys() if page == "Shop" else g.s.bag.keys()
-			bag_page = clampi(bag_page, 0, maxi(0, (items.size() - 1) / 8))
-			if items.size() > 8:
-				button(
-					"More",
-					550,
-					377,
-					func():
-						bag_page = (bag_page + 1) % ceili(items.size() / 8.0)
-						open(page),
-					140
-				)
-			var visible_items = items.slice(bag_page * 8, bag_page * 8 + 8)
-			for i in visible_items.size():
-				var item = visible_items[i]
-				var title = (
-					item + "   $" + str(g.price(item))
-					if page == "Shop"
-					else item + "   ×" + str(g.s.bag[item])
-				)
-				button(title, 96 + (i % 2) * 310, 93 + (i / 2) * 62, func(): select_item(item), 205)
-				if page == "Bag":
-					button(
-						"Sell",
-						306 + (i % 2) * 310,
-						93 + (i / 2) * 62,
-						func():
-							g.use(item, true)
-							open(page),
-						85
-					)
+		"Work", "Arena", "Fish":
+			var choices = g.Legend.JOBS.keys() if page == "Work" else (
+				["Arm wrestling", "Fighting tournament"] if page == "Arena" else ["Fishing"]
+			)
+			if page == "Work":
+				choices.append_array([
+					"Mower race", "Junk collecting", "Residents' cookout", "The midnight interview"
+				])
+			for i in choices.size():
+				var title = choices[i]
+				var reason = g.legend.availability(g, title)
+				var label = title if reason == "" else title + "  •  " + availability_label(reason)
+				button(label, 70 + i % 2 * 334, 82 + (i / 2) * 55, func():
+					if g.legend.start(g, title):
+						open("play")
+					else:
+						menu_message = g.message
+						queue_redraw()
+				, 322)
+			if !g.legend.run.is_empty():
+				button("Abandon current activity", 70, 377, func():
+					g.legend.cancel(g, "Activity abandoned.")
+					open(page)
+				, 280)
+			button("Close", 481, 377, func(): open("play"))
+		"Home":
+			button("Rest", 85, 121, func():
+				g.rest_at_home()
+				menu_message = g.message
+				queue_redraw()
+			)
+			button("Store items", 85, 185, func(): open("Deposit"))
+			button("Retrieve items", 85, 249, func(): open("Withdraw"))
+			for i in g.s.furniture.size():
+				var item = g.s.furniture[i]
+				var installed = item not in g.s.stored_furniture
+				button(item + ("  ✓" if installed else "  • Stored"), 376, 101 + i * 49, func():
+					menu_message = "" if g.toggle_furniture(item) else "Retrieve items before storing the lockbox."
+					open("Home")
+				, 332, 38)
 			button("Close", 275, 377, func(): open("play"))
+		"Bag", "Deposit", "Withdraw", "Shop", "Second-hand", "Dealership", "Furnishings":
+			trade_page()
 		"Statistics", "Times":
 			button("Back", 275, 375, func(): open("Pause"))
 			if page == "Times":
@@ -181,9 +194,87 @@ func cycle(i, count):
 	open(page)
 
 
+func availability_label(reason):
+	if reason.begins_with("Available again"):
+		return reason.get_slice(" ", 3)
+	if reason.begins_with("Requires"):
+		return reason.trim_suffix(".")
+	return "Unavailable"
+
+
+func shop_items():
+	match page:
+		"Shop":
+			return ["Chips", "Soda", "Bat", "Boots", "Shirt", "Boiled peanuts", "Key lime pie"]
+		"Second-hand":
+			return ["Practice paddle", "Rubber mallet", "Work jacket", "Sun hat", "Deck shoes"]
+		"Dealership":
+			return ["Pickup", "Golf cart", "Utility buggy"]
+		"Furnishings":
+			return ["Awning"] + g.Legend.FURNITURE.keys()
+	return []
+
+
+func trade_page():
+	var buying = page in SHOPS
+	var items = shop_items() if buying else (g.s.storage.keys() if page == "Withdraw" else g.s.bag.keys())
+	var rows = 3 if buying else 4
+	var per_page = rows * 2
+	bag_page = clampi(bag_page, 0, maxi(0, (items.size() - 1) / per_page))
+	if buying:
+		for i in SHOPS.size():
+			var tab = SHOPS[i]
+			button(tab, 70 + i * 166, 68, func(): open(tab), 160, 32).disabled = tab == page
+	var visible_items = items.slice(bag_page * per_page, (bag_page + 1) * per_page)
+	for i in visible_items.size():
+		var item = visible_items[i]
+		var x = 72 + i % 2 * 335
+		var y = (123 if buying else 93) + (i / 2) * 56
+		var title = item
+		if buying:
+			var owned = item in g.s.owned or item in g.s.furniture or (item == "Awning" and g.s.home)
+			title += "   " + ("Owned" if owned else "$%d" % g.price(item))
+			button(title, x, y, func(): select_item(item), 311).disabled = owned
+			if item in g.Legend.FURNITURE:
+				button_hint(g.Legend.FURNITURE[item], x, y + 42)
+		else:
+			var count = g.s.storage[item] if page == "Withdraw" else g.s.bag[item]
+			title += "   ×%d" % count
+			button(title, x, y, func(): select_item(item), 208 if page == "Bag" else 311)
+			if page == "Bag":
+				button("Sell $%d" % g.sale_value(item), x + 215, y, func():
+					g.use(item, true)
+					open(page)
+				, 100)
+	if items.size() > per_page:
+		button("More", 574, 377, func():
+			bag_page = (bag_page + 1) % ceili(items.size() / float(per_page))
+			open(page)
+		, 145)
+	var back = "Home" if page in ["Deposit", "Withdraw"] else "play"
+	button("Close" if back == "play" else "Back", 275, 377, func(): open(back))
+	if page == "Second-hand":
+		button("Sell from bag", 72, 377, func(): open("Bag"), 176)
+	if page == "Bag" and g.s.room == 12:
+		button("Back to shops", 72, 377, func(): open("Second-hand"), 176)
+
+
+func button_hint(value, x, y):
+	var hint = Label.new()
+	hint.text = value
+	hint.position = Vector2(x + 9, y)
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hint)
+
+
 func select_item(item):
-	if page == "Shop":
-		g.buy(item)
+	menu_message = ""
+	if page in SHOPS:
+		menu_message = "Purchased " + item if g.buy(item) else "You need more cash."
+	elif page in ["Deposit", "Withdraw"]:
+		if !g.transfer(item, page == "Deposit"):
+			menu_message = "Storage is full."
 	else:
 		g.use(item)
 	open(page)
@@ -224,6 +315,8 @@ func trigger(action):
 		"Hit", "Kick", "Throw":
 			g.strike(action)
 		"Dodge":
+			if g.legend.tournament_action(g, "Dodge"):
+				return
 			if g.car < 0 and g.dodge <= 0 and g.s.energy >= 18:
 				g.dodge = .18
 				g.s.energy -= 18
@@ -249,7 +342,7 @@ func move_stick(point):
 
 func _input(e):
 	if e is InputEventKey and e.pressed and !e.echo:
-		if e.keycode == KEY_ESCAPE and page in ["Bag", "Shop", "Pause", "Statistics", "Times"]:
+		if e.keycode == KEY_ESCAPE and page in ["Bag", "Pause", "Statistics", "Times", "Home", "Deposit", "Withdraw", "Work", "Arena", "Fish"] + SHOPS:
 			open("play")
 		elif page == "play":
 			trigger(
@@ -318,7 +411,7 @@ func _draw():
 	txt(
 		70,
 		40,
-		{"create": "NEW RESIDENT", "Times": "THE FLORIDA TIMES"}.get(page, page.to_upper()),
+		{"create": "NEW RESIDENT", "Times": "THE FLORIDA TIMES", "Work": "COMMUNITY BOARD", "Arena": "REC COURT", "Fish": "FISHING DOCK", "Deposit": "STORE ITEMS", "Withdraw": "RETRIEVE ITEMS", "Shop": "MART"}.get(page, page.to_upper()),
 		26,
 		GOLD
 	)
@@ -328,20 +421,22 @@ func _draw():
 		"Settings":
 			txt(110, 240, "WASD move / steer    Shift sprint    Space dodge    E use")
 			txt(110, 272, "J hit    K kick    Q throw    I inventory    Esc pause")
-		"Shop", "Bag":
-			txt(
-				95,
-				80,
-				(
-					"$%d    %s    %s"
-					% [
-						g.s.cash,
-						g.s.hand,
-						"Buy supplies" if page == "Shop" else "Tap to use or equip • Sell for $2"
-					]
-				)
-			)
-			txt(95, 348, "Equipped   " + str(g.s.gear) + "   |   " + str(g.s.owned))
+		"Shop", "Second-hand", "Dealership", "Furnishings":
+			txt(74, 325, "$%d    %s" % [g.s.cash, menu_message])
+		"Bag":
+			txt(74, 80, "$%d    %s    Tap to use or equip" % [g.s.cash, g.s.hand])
+			txt(74, 345, "Equipped   " + str(g.s.gear))
+		"Work", "Arena", "Fish":
+			if page != "Work":
+				txt(76, 245, "At the marker, press the action when the cue says NOW.")
+				txt(76, 277, "One attempt per cue. Three misses end fishing or arm wrestling.")
+				if page == "Arena":
+					txt(76, 306, "In the tournament, alternate Hit and Dodge as prompted.")
+			txt(76, 365, menu_message)
+		"Home", "Deposit", "Withdraw":
+			var count = g.storage_count()
+			txt(75, 83, "Storage   %d / %d" % [count, g.storage_capacity()])
+			txt(75, 354, menu_message)
 		"Statistics":
 			txt(
 				90,
@@ -355,15 +450,16 @@ func _draw():
 				"Infamy %d     Respect %d     Arrests %d" % [g.s.infamy, g.s.respect, g.s.record]
 			)
 			for i in 6:
-				txt(
-					90,
-					172 + i * 31,
-					(
-						["Strength", "Agility", "Intelligence", "Charisma", "Luck", "Insanity"][i]
-						+ "   "
-						+ str(1 + int(g.s.skills[i] / 10))
-					)
+				var rank = g.rank(i)
+				var y = 169 + i * 32
+				txt(90, y, "%s  %d" % [g.Legend.ATTRIBUTES[i], rank])
+				txt(90, y + 14, g.Legend.EFFECTS[i], 10, "80e6d8")
+				var start_xp = g.Legend.threshold(rank)
+				var progress = 1.0 if rank == 10 else (
+					(g.s.attribute_xp[i] - start_xp) / (g.Legend.threshold(rank + 1) - start_xp)
 				)
+				box(240, y - 11, 70, 8, "523952")
+				box(240, y - 11, 70 * progress, 8, "63dfab")
 			for i in 5:
 				txt(
 					340,
@@ -373,6 +469,10 @@ func _draw():
 					"80e6d8"
 				)
 		"Times":
+			var collected = 0
+			for key in g.s.headlines:
+				collected += int(key.begins_with("legend_"))
+			txt(73, 363, "Local Legend collection   %d / 20" % collected, 14, GOLD)
 			for i in 5:
 				var idx = i + sheet * 5
 				box(70, 74 + i * 58, 656, 50, PAPER)
@@ -417,11 +517,21 @@ func hud():
 			draw_circle(origin + g.event_pos * .16, 3, Color.ORANGE_RED)
 		if g.target() != Vector2.ZERO:
 			draw_circle(origin + g.target() * .16, 6, Color(GOLD))
+		if !g.legend.run.is_empty():
+			draw_circle(origin + g.legend.point() * .16, 4, Color("e6a4ff"))
+		elif g.s.step >= 4:
+			for hub in [g.Legend.BOARD, g.Legend.ARENA, g.Legend.POND, g.Legend.TRADE, g.Legend.MOTORS]:
+				draw_circle(origin + hub * .16, 3, Color("e6a4ff"))
 		draw_circle(origin + g.p * .16, 4, Color.WHITE)
 	var minutes = int(g.s.world_time * 4)
 	txt(222, 93, "%02d:%02d" % [minutes / 60, minutes % 60], 16, GOLD)
 	if g.s.stars:
 		txt(284, 93, "%s • %ds" % [g.DISPATCH[g.s.stars], ceili(g.heat)], 15, GOLD)
+	if !g.legend.run.is_empty() and g.s.room < 0:
+		box(207, 108, 430, 28, INK)
+		var waiting = g.legend.run.title == "Mower race" and g.legend.run.index == 0
+		var timer = "" if waiting else "  %ds" % ceili(g.legend.run.timer)
+		txt(217, 127, g.legend.instructions(g) + timer, 13, "e6a4ff")
 	if g.notice > 0:
 		var font = ThemeDB.fallback_font
 		var size = 16

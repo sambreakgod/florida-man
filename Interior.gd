@@ -8,13 +8,16 @@ const PALETTES = [
 	["806752", "d5a16f", "597f65"]
 ]
 var layout = -1
+var installed = []
 var furniture: Array[Rect2] = []
 
 
-func configure(index):
-	if layout == index:
+func configure(index, furnishings = []):
+	var current = furnishings if index == 0 else []
+	if layout == index and installed == current:
 		return
 	layout = index
+	installed = current.duplicate()
 	furniture.clear()
 	if layout < 0:
 		return
@@ -23,6 +26,10 @@ func configure(index):
 	var right = 261 - (layout % 4) * 8
 	furniture.append(Rect2(left, 80 + (layout % 4) * 15, 33 + (layout % 2) * 12, 18))
 	furniture.append(Rect2(right, 83 + (layout % 3) * 21, 35, 20))
+	if "Mini fridge" in installed:
+		furniture.append(Rect2(286, 113, 16, 27))
+	if "Lockbox" in installed:
+		furniture.append(Rect2(102, 139, 25, 14))
 	queue_redraw()
 
 
@@ -56,7 +63,7 @@ func _draw():
 		paint(Rect2(x, 44 + i % 2 * 4, 9, 13), "342945")
 		paint(Rect2(x + 2, 46 + i % 2 * 4, 5, 7), palette[i % 3])
 	paint(Rect2(158, 119, 80, 47), "51394f")
-	paint(Rect2(161, 122, 74, 41), palette[2])
+	paint(Rect2(161, 122, 74, 41), "b84073" if "Floor rug" in installed else palette[2])
 	for y in range(126, 160, 7):
 		paint(Rect2(166, y, 64, 2), palette[1])
 	for i in furniture.size():
@@ -71,5 +78,20 @@ func _draw():
 				)
 		else:
 			paint(Rect2(object.position + Vector2(6, 8), Vector2(12, 8)), "293f59")
+	if "Couch" in installed:
+		paint(furniture[0], "427388")
+		paint(Rect2(furniture[0].position, Vector2(furniture[0].size.x, 6)), "82c1b4")
+		for x in [106, 120]:
+			paint(Rect2(x, 88, 10, 7), "6ba7a3")
+	if "Mini fridge" in installed:
+		paint(Rect2(286, 113, 16, 27), "dbe5ec")
+		paint(Rect2(288, 121, 11, 2), "4e687b")
+	if "Lockbox" in installed:
+		paint(Rect2(102, 139, 25, 14), "435368")
+		paint(Rect2(111, 142, 7, 5), "ffcd51")
+	if "Neon flamingo" in installed:
+		draw_circle(Vector2(200, 47), 8, Color("fa6b9a"), false, 2)
+		draw_line(Vector2(200, 55), Vector2(205, 68), Color("fa6b9a"), 2)
+		draw_line(Vector2(205, 68), Vector2(198, 68), Color("fa6b9a"), 2)
 	paint(Rect2(170, 170, 60, 22), "ed5850")
 	paint(Rect2(174, 174, 52, 14), "a94353")

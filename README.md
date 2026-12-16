@@ -1,4 +1,4 @@
-# Florida Man 0.2 — Trailer Park Chaos
+# Florida Man 0.3 — The Rise of a Local Legend
 
 BreakGod Studios • Godot 4.3 stable • GDScript • Landscape • Palmetto Pines
 
@@ -19,7 +19,7 @@ The art in `art/`, drawn characters, terrain, UI and synthesized impact sound ar
 | Talk, enter, grab, ride or exit | E | Changing action near right thumb |
 | Inventory / pause | I / Esc | Bag / Pause |
 
-Use the red mat to leave interiors. In the bag, select an item to use or equip it. Selling pays $2 per unit. A vehicle at zero durability needs one interaction to repair before boarding. Driving the pickup without buying it attracts the sheriff.
+Use the red mat to leave interiors. In the bag, select an item to use or equip it. The bag shows each item’s resale value. A vehicle at zero durability needs one interaction to repair before boarding. Driving the pickup without buying it attracts the sheriff.
 
 ### Opening route
 
@@ -35,6 +35,15 @@ A park day lasts six real minutes while playing. The HUD shows park time, and re
 
 The sheriff responds at one star. At two, patrol officers join in. At three, a roadblock obstructs one lane and a K9 drains stamina while officers try to arrest you. Dodge, break contact until the pursuit clock expires, or serve time and use the release mat.
 
+### The Rise of a Local Legend
+
+After cutting Buck’s three golden tufts, follow the purple markers to the new services around Palmetto Pines.
+
+- **Community board** — Pick up lawn mowing, rubbish collection, alligator relocation, scrap collection, food delivery and handyman work. Follow the purple objective marker. Use the mower for lawns, stay near the gator as it follows you, and stand still to finish repairs. Repeated work opens longer routes, tighter deadlines or extra stops. You can also enter a mower time trial or search the park for junk.
+- **Fishing dock and rec court** — Reel on the cue at the dock. At the court, push on the arm-wrestling cue or alternate Hit and Dodge as prompted in the fighting tournament. The tournament requires five respect.
+- **Shops and home** — Buy supplies at MART, browse the second-hand shop, or buy vehicles at the dealership. Visit the Furnishings tab for trailer upgrades. Use Home to rest, store or retrieve items, and install or store purchased furnishings. A couch restores health, a mini fridge dispenses one soda per park day, and a lockbox increases storage from eight to 24 units.
+- **Stats and news** — Walk, sprint, drive, land hits, meet residents and complete activities to train the six attributes. Statistics shows ranks and progress. Each attribute has a daily growth limit and a maximum rank of ten. Repeatable activities have cooldowns. Respect and infamy affect resident reactions and unlock two separate encounters at the community board. The Florida Times tracks 20 new collectible editions alongside earlier coverage.
+
 ## Test
 
 Run from this directory with the 4.3 executable on PATH as `godot`. In the prepared cloud environment substitute `/workspace/tools/florida-godot`.
@@ -45,7 +54,7 @@ godot --headless --quit-after 5
 godot --headless -s Test.gd
 ```
 
-Expect 64 checks and zero failures. Check stderr for engine errors too. Tests use `user://test-park.dat`, separate from `user://park.dat`. They simulate joystick input and driving, place actors at objectives, exercise mission and errand transitions, combat, arrest, respawn, buying, selling, gear, saves and events. They do not validate a continuous unaided playthrough or real device gestures.
+Expect 146 checks and zero failures. Check stderr for engine errors too. Tests use `user://test-park.dat`, separate from `user://park.dat`. They simulate joystick input and driving, place actors at objectives, exercise mission and errand transitions, combat, arrest, respawn, buying, selling, gear, legacy save migration, events, new routes and activities, shops, storage, reputation and all 20 collectible editions. They do not validate a continuous unaided playthrough or real device gestures.
 
 For manual QA, play the route above with keyboard and multi-touch separately. Try saving in a room and during pursuit, restarting, then checking Continue and The Florida Times. Verify safe areas and joystick plus simultaneous action presses on physical devices.
 
@@ -54,9 +63,9 @@ For manual QA, play the route above with keyboard and multi-touch separately. Tr
 - **World** — Twelve trailers and three service buildings share a shell with distinct furniture arrangements, palettes and collision. Palmetto Pines remains the playable district.
 - **Residents** — Ten named locals have three outdoor schedule destinations and situation-dependent dialogue. The grid planner routes them around solid scenery. Routines remain outdoors so story characters stay accessible.
 - **Combat and law** — Eleven props, melee and swept throws, breakable scenery, directional knockback, three impact sounds, sheriff, patrol, K9 and roadblock. Stars four and five are reserved. Durability still resets when re-equipping a stored prop.
-- **Progression** — The existing opening chapter, errands and activity counters remain. The mower race is a time trial and the championship uses a scripted rival pace.
+- **Progression** — The opening chapter and errands share Palmetto Pines with repeatable jobs and activities. Mower races are time trials. The story championship uses a scripted rival pace.
 - **Events and news** — Fifteen incidents rotate in shuffled order. Headlines use the actual outcome, player name, prop and milestone where applicable. Incidents pause indoors.
-- **Persistence** — Existing saves gain defaults for time of day, headlines and broken props. Continue resumes on foot. Temporary races, NPC positions and active incidents reset.
+- **Persistence** — Older saves retain their story, inventory and headlines. The 0.3 schema adds attributes, property, job completions and cooldowns. Compatible legacy training counters receive capped credit. Continue resumes on foot. Active jobs, races, NPC positions and incidents reset.
 - **Platforms** — Desktop prototype with landscape touch controls. The web export was smoke-tested in Chromium with emulated iPhone and Android touch settings. Physical devices and Safari remain unverified. No native signing or store integration. Only Palmetto Pines is installed. The entitlement flag is a placeholder for a future single unlock. No payments or ads.
 
 ## Browser play and GitHub Pages

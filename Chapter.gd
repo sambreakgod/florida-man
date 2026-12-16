@@ -1,4 +1,5 @@
 extends RefCounted
+const Legend = preload("res://Legend.gd")
 const TITLES = [
 	"Welcome to Florida",
 	"Mow Money, Mow Problems",
@@ -59,7 +60,7 @@ const POINTS = [
 
 
 static func fresh():
-	return {
+	var state = {
 		"look": [0, 0, 0, 0],
 		"name": "Sunny",
 		"cash": 50,
@@ -92,6 +93,9 @@ static func fresh():
 		"headlines": {},
 		"broken_props": []
 	}
+	state.merge(Legend.defaults())
+	Legend.migrate(state)
+	return state
 
 
 static func chapter(step):

@@ -5,6 +5,7 @@ const Vehicle = preload("res://Vehicle.gd")
 const Park = preload("res://Park.gd")
 const UI = preload("res://UI.gd")
 const Art = preload("res://Art.gd")
+const Legend = preload("res://Legend.gd")
 const Encounters = preload("res://Encounters.gd")
 const ITEMS = {
 	"Chair": [18, 4, 110],
@@ -17,7 +18,9 @@ const ITEMS = {
 	"Flamingo": [13, 3, 135],
 	"Cooler": [24, 2, 170],
 	"Traffic cone": [11, 5, 100],
-	"Coconut": [19, 1, 150]
+	"Coconut": [19, 1, 150],
+	"Practice paddle": [17, 12, 145],
+	"Rubber mallet": [27, 8, 105]
 }
 const GOODS = {
 	"Chips": 6, "Soda": 4, "Bat": 20, "Boots": 25, "Shirt": 14, "Pickup": 80, "Awning": 45
@@ -43,6 +46,7 @@ const EVENTS = Encounters.EVENTS
 const DISPATCH = ["Clear", "Sheriff", "Patrol", "Roadblock and K9", "Tactical", "Task Force"]
 const MAX_ACTIVE_STARS = 3
 const DAY_LENGTH = 360.0
+var legend = Legend.new()
 var encounters = Encounters.new()
 var roadblock = Rect2()
 var attack_kind = ""
@@ -136,7 +140,11 @@ func start(state):
 	if !(state is Dictionary):
 		return note("Could not read the save.")
 	s = Chapter.fresh()
-	s.merge(state, true)
+	s.merge(state.duplicate(true), true)
+	# Saves without a version predate the six attributes.
+	s.legend_version = state.get("legend_version", 0)
+	Legend.migrate(s)
+	legend.clear_run()
 	encounters.deck.clear()
 	roadblock = Rect2()
 	p = Vector2(s.location[0], s.location[1])
@@ -171,7 +179,7 @@ func start(state):
 
 func update_view():
 	park.visible = s.room < 0 and ui.page not in ["title", "create"]
-	room.configure(s.room)
+	room.configure(s.room, installed_furniture())
 	var light = clampf((sin((s.world_time / DAY_LENGTH - .25) * TAU) + .42) * 1.1, 0, 1)
 	lighting.color = Color("647bb1").lerp(Color.WHITE, light) if park.visible else Color.WHITE
 	room.visible = s.room >= 0 and ui.page not in ["title", "create"]
@@ -200,7 +208,7 @@ func resolve_encounter(helped):
 	if helped:
 		s.cash += incident[5]
 		s.respect += 1
-		s.skills[4] += 1
+		Legend.gain(s, 5, 2)
 		s.xp += 10
 		match index:
 			4, 14:
@@ -208,7 +216,7 @@ func resolve_encounter(helped):
 			6, 11:
 				add_item("Soda" if index == 6 else "Chips")
 			2, 9:
-				s.skills[1] += 3
+				Legend.gain(s, 1, 3)
 		publish("help_%d" % index, "%s %s" % [s.name, incident[2]])
 		note("%s: %s! +$%d" % [incident[1], incident[2], incident[5]])
 	else:
@@ -220,6 +228,10 @@ func resolve_encounter(helped):
 		)
 		crime()
 		note("Civic disruption! +1 infamy")
+
+
+func rank(attribute):
+	return Legend.level(s, attribute)
 
 
 func save_game():
@@ -298,14 +310,23 @@ func context():
 			return ["Release", 0] if p.y > 157 else ["Walk to red mat", 0]
 		if p.y > 157:
 			return ["Exit", 0]
-		return ["Shop" if s.room == 12 else "Rest", 0]
+		return [{0: "Home", 12: "Shop"}.get(s.room, "Rest"), 0]
 	if car >= 0:
 		return ["Exit", 0]
 	var closest = ["", 0]
 	var distance = 28
+	if legend.can_use(self):
+		return ["Task", 0]
 	var list = []
-	for i in 2:
-		list.append(["Ride", i, vehicle(i)])
+	if s.step >= 4:
+		list.append(["Work", 0, Legend.BOARD])
+		list.append(["Arena", 0, Legend.ARENA])
+		list.append(["Fish", 0, Legend.POND])
+		list.append(["Trade", 0, Legend.TRADE])
+		list.append(["Motors", 0, Legend.MOTORS])
+	for i in Vehicle.TYPES.size():
+		if i < 2 or Vehicle.TYPES[i][0] in s.owned:
+			list.append(["Ride", i, vehicle(i)])
 	for i in 15:
 		list.append(["Enter", i, park.doors[i]])
 		if crowd[i].mode != Resident.Mode.DOWN:
@@ -355,8 +376,14 @@ func interact():
 				camera = p
 				if s.step == 7:
 					advance()
-		"Shop":
-			ui.open("Shop")
+		"Shop", "Home", "Work", "Arena", "Fish":
+			ui.open(action[0])
+		"Trade":
+			ui.open("Second-hand")
+		"Motors":
+			ui.open("Dealership")
+		"Task":
+			legend.use_stop(self)
 		"Rest":
 			s.energy = 100
 			note("Air conditioning! Stamina restored.")
@@ -405,14 +432,22 @@ func talk(i):
 		return note("Tourist: Is this the line for the beach?")
 	var person = Resident.PEOPLE[i]
 	var key = person[0]
+	var first_meeting = !s.memory.has(key)
 	var line = Resident.LINES[i][phase()] if s.memory.has(key) else person[2]
 	if s.memory.get(key) == "dust-up":
 		line += " And no rematch."
 	if !s.memory.has(key):
 		s.friends[key] = 1 + s.respect / 5
 		s.memory[key] = "first hello"
-	s.skills[3] += 1
-	s.skills[2] += 1
+		Legend.gain(s, 3, 6)
+	if s.respect >= 12 and s.infamy >= 24:
+		line = "I'd shake your hand, but the sheriff might take notes."
+	elif s.respect >= 12:
+		line = "Word around the park is you can be counted on."
+	elif s.infamy >= 24:
+		line = "I saw your name in the paper. I'll stand over here."
+	if first_meeting and s.respect >= 12:
+		s.friends[key] += 1
 	note(key + " • " + person[1] + " — " + line)
 	if i == 0 and s.step in [1, 10]:
 		advance()
@@ -435,41 +470,115 @@ func add_item(item):
 
 
 func price(item):
-	return max(1, GOODS[item] - s.respect / 4)
+	var base = GOODS[item] if item in GOODS else Legend.GOODS[item][0]
+	var discount = mini(base / 5, s.respect / 4 + rank(3) - 1)
+	return maxi(1, base - discount)
 
 
 func buy(item):
+	if item not in GOODS and (item not in Legend.GOODS or !Legend.GOODS[item][0]):
+		return false
 	var cost = price(item)
-	if s.cash < cost or item in s.owned or (item == "Awning" and s.home):
-		return
+	if s.cash < cost or item in s.owned or item in s.furniture or (item == "Awning" and s.home):
+		return false
 	s.cash -= cost
 	match item:
-		"Pickup":
+		"Pickup", "Golf cart", "Utility buggy":
 			s.owned.append(item)
+			if item == "Golf cart":
+				legend.headline(self, 16)
 		"Awning":
 			s.home = true
 		_:
-			add_item(item)
+			if item in Legend.FURNITURE:
+				s.furniture.append(item)
+				if item == "Couch":
+					legend.headline(self, 14)
+				if item == "Mini fridge":
+					legend.headline(self, 17)
+			else:
+				add_item(item)
+	return true
+
+
+func sale_value(item):
+	return Legend.GOODS[item][2] if item in Legend.GOODS else 2
+
+
+func installed_furniture():
+	return s.furniture.filter(func(item): return item not in s.stored_furniture)
+
+
+func toggle_furniture(item):
+	if s.room != 0 or item not in s.furniture:
+		return false
+	if item in s.stored_furniture:
+		s.stored_furniture.erase(item)
+	else:
+		if item == "Lockbox" and storage_count() > 8:
+			return false
+		s.stored_furniture.append(item)
+	return true
+
+
+func storage_count():
+	return s.storage.values().reduce(func(total, count): return total + count, 0)
+
+
+func storage_capacity():
+	return 8 + (16 if "Lockbox" in s.furniture and "Lockbox" not in s.stored_furniture else 0)
+
+
+func transfer(item, deposit):
+	if s.room != 0:
+		return false
+	var source = s.bag if deposit else s.storage
+	var destination = s.storage if deposit else s.bag
+	if !source.get(item, 0):
+		return false
+	if deposit and storage_count() >= storage_capacity():
+		return false
+	destination[item] = destination.get(item, 0) + 1
+	source[item] -= 1
+	if !source[item]:
+		source.erase(item)
+	return true
+
+
+func rest_at_home():
+	if s.room != 0:
+		return
+	s.energy = 100.0
+	if "Couch" in installed_furniture():
+		s.hp = minf(100, s.hp + 35)
+	if "Mini fridge" in installed_furniture() and s.fridge_day != s.park_day:
+		add_item("Soda")
+		s.fridge_day = s.park_day
+	note("Rested at home.")
 
 
 func use(item, sell = false):
 	if !s.bag.get(item, 0):
 		return
 	if sell:
-		s.cash += 2
+		s.cash += sale_value(item)
+		if item == "Old hubcap":
+			legend.headline(self, 15)
 	elif item in ITEMS:
 		equip(item)
-	elif item == "Chips":
-		s.hp = min(100, s.hp + 30)
-	elif item == "Soda":
-		s.energy = min(100, s.energy + 45)
+	elif item in ["Chips", "Key lime pie"]:
+		s.hp = min(100, s.hp + (45 if item == "Key lime pie" else 30))
+	elif item in ["Soda", "Boiled peanuts"]:
+		s.energy = min(100, s.energy + (32 if item == "Boiled peanuts" else 45))
+	elif item in Legend.GOODS and Legend.GOODS[item][1] == "loot":
+		return
 	else:
-		var slot = int(item == "Shirt")
+		var slot = int(item in ["Shirt", "Work jacket", "Sun hat"])
 		if s.gear[slot] != "":
 			add_item(s.gear[slot])
 		s.gear[slot] = item
 		if slot:
-			s.look[2] = 2
+			s.look[2] = {"Work jacket": 1, "Sun hat": 3}.get(item, 2)
 	s.bag[item] -= 1
 	if !s.bag[item]:
 		s.bag.erase(item)
@@ -484,7 +593,9 @@ func exit_car():
 func hurt(amount):
 	if dodge > 0:
 		return
-	s.hp -= amount
+	s.hp -= maxf(1, amount * (1.0 - .025 * (rank(4) - 1)))
+	if flash <= 0:
+		Legend.gain(s, 4, minf(amount, 16) * .20)
 	flash = .25
 	if s.hp <= 0:
 		car = -1
@@ -492,6 +603,7 @@ func hurt(amount):
 		p = park.doors[14] + Vector2(0, 15)
 		s.hp = 100
 		s.stars = 0
+		legend.clear_run()
 		note("Hospital discharge. Even your lint survived.")
 
 
@@ -527,6 +639,7 @@ func backup_point(side):
 
 
 func arrest():
+	legend.clear_run()
 	s.stars = 0
 	s.record += 1
 	car = -1
@@ -537,6 +650,8 @@ func arrest():
 
 
 func strike(kind):
+	if legend.tournament_action(self, kind):
+		return
 	if car >= 0 or s.room >= 0 or attack > 0 or s.energy < 8 or dodge > 0:
 		return
 	if kind == "Throw" and (s.hand == "" or !shot.is_empty()):
@@ -544,9 +659,6 @@ func strike(kind):
 	attack_kind = kind
 	attack = .32
 	s.energy -= 8
-	s.skills[0] += 1
-	if kind == "Throw":
-		s.skills[5] += 1
 	var item = s.hand if kind != "Kick" else ""
 	var spec = ITEMS.get(item, [15 if kind == "Kick" else 10, 1, 80])
 	if kind == "Throw":
@@ -606,7 +718,7 @@ func impact(point, spec, item, kind):
 		if duel:
 			advance()
 		if !duel:
-			npc.hp -= spec[0] + s.skills[0] / 10
+			npc.hp -= spec[0] + (rank(0) - 1) * 2
 		var direction = shot.get("dir", face) if kind == "Throw" else face
 		npc.velocity = direction * spec[2]
 		if npc.id < 10:
@@ -629,6 +741,7 @@ func impact(point, spec, item, kind):
 		hit = true
 		break
 	if hit:
+		Legend.gain(s, 0, 2.5)
 		show_impact(point, kind)
 	return hit
 
@@ -667,7 +780,11 @@ func _physics_process(dt):
 		freeze -= dt
 		return
 	clock += dt
-	s.world_time = fposmod(s.world_time + dt, DAY_LENGTH)
+	s.world_time += dt
+	if s.world_time >= DAY_LENGTH:
+		s.world_time = fposmod(s.world_time, DAY_LENGTH)
+		s.park_day += 1
+		s.daily_xp.fill(0.0)
 	notice -= dt
 	dodge -= dt
 	attack -= dt
@@ -678,25 +795,41 @@ func _physics_process(dt):
 	sprint = moving and ui.held("Run") and s.energy > 1
 	if moving and dodge <= 0:
 		face = axis.normalized()
+	var previous_p = p
 	if car >= 0:
 		engine.drive(self, axis, dt)
 		if car >= 0:
 			drive_checks(dt)
 	else:
 		if sprint:
-			s.energy -= dt * 14
-			s.skills[1] += dt
+			s.energy = maxf(0, s.energy - dt * (14 - .65 * (rank(1) - 1)))
 		elif attack <= 0 and dodge <= 0:
-			s.energy = min(100, s.energy + dt * 14)
-		var speed = (96 if sprint else 56) + int("Boots" in s.gear) * 12
+			s.energy = min(100, s.energy + dt * (14 + .60 * (rank(1) - 1)))
+		var speed = (96 if sprint else 56) + int("Boots" in s.gear or "Deck shoes" in s.gear) * 12
 		p = slide(p, (face * 182 if dodge > 0 else axis * speed) * dt)
 	if s.room < 0:
+		if car >= 0 and p.distance_to(previous_p) > .5 and axis.length() > .1:
+			train_movement(1, 2, p.distance_to(previous_p), 420)
+		elif car < 0 and sprint:
+			train_movement(0, 1, p.distance_to(previous_p), 280)
 		outdoors(dt)
 	else:
 		engine.speed = 0
 	var lead = engine.facing * minf(28, engine.speed * .18) if car >= 0 else axis * 13
 	camera = camera.lerp(p + lead, 1 - exp(-9 * dt))
+	legend.tick(self, dt)
+	if s.respect >= 24:
+		legend.headline(self, 18)
+	if s.infamy >= 38:
+		legend.headline(self, 19)
 	update_view()
+
+
+func train_movement(slot, attribute, distance, threshold):
+	legend.motion_xp[slot] += distance
+	if legend.motion_xp[slot] >= threshold:
+		legend.motion_xp[slot] -= threshold
+		Legend.gain(s, attribute, 2)
 
 
 func outdoors(dt):
