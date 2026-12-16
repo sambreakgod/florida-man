@@ -53,14 +53,25 @@ For manual QA, play the route above with keyboard and multi-touch separately. Tr
 - **Progression** — Six activity counters drive displayed attributes. Strength affects damage. Respect affects first meetings and prices. Infamy gates the final contest. Other attribute effects and balancing are unfinished. The mower race is a time trial. The championship uses a scripted rival pace.
 - **Events and news** — Five timed outdoor vignettes share intervention logic. They pause indoors and have limited simulation. Ten fixed collectible headlines appear in the scrapbook. Separate achievement editions and shareable front pages remain planned.
 - **Persistence** — Appearance, money, inventory, gear, skills, XP, relationships, latest memories, criminal record, chapter, errands, papers, vehicle positions and location persist. Continue resumes on foot. Temporary races, NPC positions and active incidents reset. No save migration, corruption recovery or cloud sync yet.
-- **Platforms** — Desktop prototype with landscape touch controls. Physical Android/iOS devices and web export have not been validated. No native signing or store integration. Only Palmetto Pines is installed. The entitlement flag is a placeholder for a future single unlock. No payments or ads.
+- **Platforms** — Desktop prototype with landscape touch controls. The web export was smoke-tested in Chromium with emulated iPhone and Android touch settings. Physical devices and Safari remain unverified. No native signing or store integration. Only Palmetto Pines is installed. The entitlement flag is a placeholder for a future single unlock. No payments or ads.
 
-## Web test export
+## Browser play and GitHub Pages
 
-1. In the 4.3 editor choose Editor → Manage Export Templates and install matching templates.
-2. Under Project → Export add Web. Keep Compatibility rendering and turn off Thread Support for a single-threaded test.
-3. Export Project to an empty directory outside the checkout as `index.html`. Keep all generated files together.
-4. Run `python3 -m http.server 8080` in that directory. Visit the server in a WebGL 2 browser. Test touch, audio after a gesture and persistence after reload. Browser storage policies may affect saves.
+After deployment, play at https://sambreakgod.github.io/florida-man/. Turn phones sideways when prompted. Browser tabs control device rotation, so the game keeps its landscape layout and prompts in portrait. Touch controls work directly on the canvas. Saves use browser storage.
+
+A repository administrator must open **Settings → Pages → Build and deployment**, then select **GitHub Actions** as the source. Merge the web export pull request to trigger deployment on `main`. If Pages was enabled after merging, open **Actions → Deploy Florida Man to GitHub Pages → Run workflow** and select `main`. The deployment job reports the published URL. Pull requests build and test without deploying.
+
+The committed Web preset uses Godot 4.3 Compatibility without threads, so ordinary static hosting works without cross-origin isolation headers. For local testing, install matching Godot 4.3 export templates and run:
+
+```sh
+mkdir -p dist
+touch dist/.gdignore
+godot --headless --editor --import
+godot --headless --export-release Web "$PWD/dist/index.html"
+python3 -m http.server 8080 --directory dist
+```
+
+Open the local server in a WebGL 2 browser. Linux x86-64 CI installs the verified engine and templates with `scripts/install-web-toolchain.sh`.
 
 ## Roadmap
 
