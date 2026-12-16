@@ -47,7 +47,7 @@ const POINTS = [
 	Vector2.ZERO,
 	Vector2.ZERO,
 	Vector2.ZERO,
-	Vector2(490, 602),
+	Vector2(521, 602),
 	Vector2(534, 604),
 	Vector2(95, 330),
 	Vector2.ZERO,
@@ -87,7 +87,10 @@ static func fresh():
 		"uses": 0,
 		"removed": [],
 		"delivery": false,
-		"home": false
+		"home": false,
+		"world_time": 105.0,
+		"headlines": {},
+		"broken_props": []
 	}
 
 

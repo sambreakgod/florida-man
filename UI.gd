@@ -17,6 +17,8 @@ var page = ""
 var g
 var touches = {}
 var stick = Vector2.ZERO
+var stick_id = -2
+var bag_page = 0
 var previous = "title"
 var field
 var preview
@@ -54,8 +56,9 @@ func button(t, x, y, cb, w = 245, h = 46):
 
 
 func open(next):
-	touches.clear()
-	stick = Vector2.ZERO
+	reset_touch()
+	if next != page:
+		bag_page = 0
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -128,8 +131,20 @@ func open(next):
 			button("Back", 275, 325, func(): open(previous))
 		"Bag", "Shop":
 			var items = g.GOODS.keys() if page == "Shop" else g.s.bag.keys()
-			for i in items.size():
-				var item = items[i]
+			bag_page = clampi(bag_page, 0, maxi(0, (items.size() - 1) / 8))
+			if items.size() > 8:
+				button(
+					"More",
+					550,
+					377,
+					func():
+						bag_page = (bag_page + 1) % ceili(items.size() / 8.0)
+						open(page),
+					140
+				)
+			var visible_items = items.slice(bag_page * 8, bag_page * 8 + 8)
+			for i in visible_items.size():
+				var item = visible_items[i]
 				var title = (
 					item + "   $" + str(g.price(item))
 					if page == "Shop"
@@ -155,7 +170,7 @@ func open(next):
 					550,
 					375,
 					func():
-						sheet = 1 - sheet
+						sheet = (sheet + 1) % maxi(2, ceili((10 + g.s.headlines.size()) / 5.0))
 						open(page),
 					175
 				)
@@ -216,6 +231,22 @@ func trigger(action):
 			open(action)
 
 
+func reset_touch():
+	touches.clear()
+	stick = Vector2.ZERO
+	stick_id = -2
+
+
+func _notification(what):
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		reset_touch()
+
+
+func move_stick(point):
+	var raw = ((point - Vector2(108, 339)) / 52).limit_length()
+	stick = raw.normalized() * maxf(0, (raw.length() - .12) / .88)
+
+
 func _input(e):
 	if e is InputEventKey and e.pressed and !e.echo:
 		if e.keycode == KEY_ESCAPE and page in ["Bag", "Shop", "Pause", "Statistics", "Times"]:
@@ -240,26 +271,30 @@ func _input(e):
 	if e is InputEventScreenTouch or (e is InputEventMouseButton and e.device != -1):
 		var id = e.index if e is InputEventScreenTouch else -1
 		if !e.pressed:
-			if touches.get(id) == "stick":
+			if id == stick_id:
 				stick = Vector2.ZERO
+				stick_id = -2
 			touches.erase(id)
 			return
 		for key in BUTTONS:
+			if g.car >= 0 and key not in ["Use", "Bag", "Pause"]:
+				continue
 			if BUTTONS[key].distance_to(e.position) < 36:
 				touches[id] = key
 				trigger(key)
 				return
-		if e.position.distance_to(Vector2(108, 339)) < 99:
+		if stick_id == -2 and e.position.distance_to(Vector2(108, 339)) < 99:
 			touches[id] = "stick"
-			stick = ((e.position - Vector2(108, 339)) / 55).limit_length()
+			stick_id = id
+			move_stick(e.position)
 		elif id == -1:
-			g.face = (e.position - Vector2(400, 225)).normalized()
+			g.face = (e.position - (g.p * 2 + g.art.position)).normalized()
 			trigger("Hit")
 	if (
 		(e is InputEventScreenDrag and touches.get(e.index) == "stick")
 		or (e is InputEventMouseMotion and touches.get(-1) == "stick")
 	):
-		stick = ((e.position - Vector2(108, 339)) / 55).limit_length()
+		move_stick(e.position)
 
 
 func _draw():
@@ -342,7 +377,10 @@ func _draw():
 				var idx = i + sheet * 5
 				box(70, 74 + i * 58, 656, 50, PAPER)
 				box(80, 80 + i * 58, 43, 38, INK)
-				if idx in g.s.issues:
+				if idx >= 10 and idx - 10 < g.s.headlines.size():
+					txt(88, 106 + i * 58, "FM", 17, GOLD)
+					txt(137, 105 + i * 58, g.s.headlines.values()[idx - 10], 13, INK)
+				elif idx in g.s.issues:
 					txt(88, 106 + i * 58, "FM", 17, GOLD)
 					txt(137, 105 + i * 58, g.Chapter.ISSUES[idx], 17, INK)
 				else:
@@ -380,11 +418,20 @@ func hud():
 		if g.target() != Vector2.ZERO:
 			draw_circle(origin + g.target() * .16, 6, Color(GOLD))
 		draw_circle(origin + g.p * .16, 4, Color.WHITE)
+	var minutes = int(g.s.world_time * 4)
+	txt(222, 93, "%02d:%02d" % [minutes / 60, minutes % 60], 16, GOLD)
 	if g.s.stars:
-		txt(214, 94, "Pursuit • " + str(ceil(g.heat)) + "s", 16, GOLD)
+		txt(284, 93, "%s • %ds" % [g.DISPATCH[g.s.stars], ceili(g.heat)], 15, GOLD)
 	if g.notice > 0:
+		var font = ThemeDB.fallback_font
+		var size = 16
+		while (
+			size > 11
+			and font.get_string_size(g.message, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > 664
+		):
+			size -= 1
 		box(54, 141, 692, 34, INK)
-		txt(68, 164, g.message, 16)
+		txt(68, 163, g.message, size)
 	var text = g.s.hand + "  " + str(g.s.uses) if g.s.hand != "" else ""
 	if g.car >= 0:
 		text = g.Vehicle.TYPES[g.car][0] + "   " + str(g.s.condition[g.car]) + " HP"
@@ -402,10 +449,12 @@ func hud():
 			continue
 		var pt = BUTTONS[key]
 		var title = g.context()[0] if key == "Use" else key
+		if title == "Help":
+			title = g.EVENTS[g.event][1].split(" ")[0]
 		if title == "Walk to red mat":
 			title = "Mat ↓"
 		if title == "":
 			title = "Use"
-		draw_circle(pt, 34, Color("242039d8"))
+		draw_circle(pt, 34, Color("a4474e" if key in touches.values() else "242039d8"))
 		draw_circle(pt, 32, Color(GOLD if key == "Use" else "81dbbb"), false, 2)
 		txt(pt.x - title.length() * 3.9, pt.y + 5, title, 14)

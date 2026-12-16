@@ -37,9 +37,92 @@ func scare():
 	timer = 3
 
 
+# Morning, afternoon and evening destinations and conversation.
+const ROUTINES = [
+	[[172, 146], [480, 190], [320, 528]],
+	[[140, 145], [370, 360], [110, 146]],
+	[[290, 650], [550, 360], [370, 530]],
+	[[110, 654], [141, 660], [196, 530]],
+	[[220, 190], [497, 535], [420, 657]],
+	[[330, 532], [450, 526], [620, 360]],
+	[[483, 620], [531, 584], [510, 656]],
+	[[470, 213], [205, 162], [365, 529]],
+	[[130, 335], [99, 353], [144, 309]],
+	[[145, 645], [535, 530], [192, 650]]
+]
+const LINES = [
+	[
+		"Mornings are for trophy wax.",
+		"I'm training my winning hand. It's the waving one.",
+		"That was a warm-up. Tomorrow's also a warm-up."
+	],
+	[
+		"Trash pickup is a concept, not a date.",
+		"Lot inspections. Pretend your porch is legal.",
+		"I count trailers until one stops moving."
+	],
+	[
+		"Breakfast is a legal gray area.",
+		"Stop signs are not a suggestion box.",
+		"If it's glowing, quit poking it."
+	],
+	[
+		"Fresh coffee. The mug is older.",
+		"Buy two sodas and I can retire one minute early.",
+		"The freezer is making an outside noise."
+	],
+	[
+		"Dawn is when they change the flamingo batteries.",
+		"Every antenna points at my casserole.",
+		"Don't look at the moon. It charges by the stare."
+	],
+	[
+		"I bench-press yesterday's regrets.",
+		"That's a folding chair, not a finisher.",
+		"I only fight the thermostat after eight."
+	],
+	[
+		"Fish bite at dawn. Mosquitoes work doubles.",
+		"Water's quiet. That's how it gets you.",
+		"I threw back the watch; it was running slow."
+	],
+	[
+		"Spark plugs and coffee. Same invoice.",
+		"That rattle is the optional percussion package.",
+		"If it still runs, the bolts were decorative."
+	],
+	[
+		"I can hear your grass growing.",
+		"Your shadow crossed my property line.",
+		"I'm off duty from complaining. Starting tomorrow."
+	],
+	[
+		"I put shoes on my wind chimes.",
+		"I'm hosting a séance for the remote.",
+		"Tell the porch light I said good night."
+	]
+]
+const LOOKS = [
+	[0, 1, 0, 1],
+	[2, 3, 4, 2],
+	[1, 0, 1, 3],
+	[2, 2, 3, 1],
+	[1, 3, 2, 0],
+	[0, 4, 4, 3],
+	[0, 3, 3, 2],
+	[1, 2, 1, 0],
+	[0, 0, 2, 2],
+	[2, 4, 0, 3]
+]
+var path = PackedVector2Array()
+var repath = 0.0
+var goal = Vector2.INF
+
+
 func tick(game, dt):
 	timer -= dt
 	cooldown -= dt
+	repath -= dt
 	walking = false
 	if mode == Mode.DOWN:
 		if timer <= 0:
@@ -47,37 +130,56 @@ func tick(game, dt):
 			pos = home
 			mode = Mode.IDLE
 		return
-	var gap = game.p - pos
 	if velocity.length() > 2:
-		pos = game.slide(pos, velocity * dt)
-		velocity = velocity.move_toward(Vector2.ZERO, 600 * dt)
+		var next = game.slide(pos, velocity * dt)
+		velocity = velocity.move_toward(Vector2.ZERO, 450 * dt) if next != pos else Vector2.ZERO
+		pos = next
 		return
-	if id >= 20 or (id == 2 and game.s.stars):
+	var gap = game.p - pos
+	var destination = home
+	var speed = 22.0
+	var officer = game.s.stars > 0 and (id == 2 or id >= 20)
+	if officer:
 		mode = Mode.PURSUE
-	elif mode == Mode.PURSUE:
-		mode = Mode.IDLE
-		timer = 0
-	if timer <= 0 and mode != Mode.PURSUE:
-		timer = randf_range(1, 3)
-		mode = Mode.WALK if randf() < 0.65 else Mode.IDLE
-		var target = home + Vector2(36 * sin(game.clock / 24 + id), 0)
-		heading = (
-			(target - pos).normalized()
-			if pos.distance_to(target) > 28
-			else Vector2.RIGHT.rotated(randf() * TAU)
-		)
-	var speed = 13
-	if mode in [Mode.DEFEND, Mode.RUN, Mode.PURSUE]:
-		speed = 68 if mode == Mode.PURSUE else 46
-		heading = gap.normalized() * (-1 if mode == Mode.RUN else 1)
-		if gap.length() < 17 and mode != Mode.RUN and cooldown <= 0:
-			cooldown = 1
-			if mode == Mode.PURSUE:
-				game.arrest()
-			else:
-				game.hurt(12)
+		speed = 68 if id != 22 else 94
+		destination = game.p
+	elif mode in [Mode.RUN, Mode.DEFEND] and timer > 0:
+		speed = 48
+		destination = game.p if mode == Mode.DEFEND else pos - gap.normalized() * 65
+	else:
+		mode = Mode.WALK
+		if id < 10:
+			var coords = ROUTINES[id][game.phase()]
+			destination = Vector2(coords[0], coords[1])
+		else:
+			destination += Vector2(24 * sin(game.clock / 10 + id), 0)
+		if id == 0 and game.s.step in [0, 1, 9, 10]:
+			destination = home
+		if gap.length() < 27:
 			return
-	elif mode == Mode.IDLE or gap.length() < 25:
+	if gap.length() < 17 and cooldown <= 0:
+		if officer and game.dodge <= 0:
+			if id == 22:
+				game.hurt(9)
+				game.s.energy = maxf(0, game.s.energy - 22)
+			else:
+				game.arrest()
+			cooldown = 1
+			return
+		if mode == Mode.DEFEND:
+			game.hurt(12)
+			cooldown = 1
+			return
+	if pos.distance_to(destination) < 4:
 		return
-	walking = true
-	pos = game.slide(pos, heading * dt * speed)
+	if repath <= 0 or goal.distance_to(destination) > 32:
+		path = game.park.route(pos, destination)
+		repath = .45 + (id % 5) * .04
+		goal = destination
+	while !path.is_empty() and pos.distance_to(path[0]) < 3:
+		path.remove_at(0)
+	var anchor = destination if path.is_empty() else path[0]
+	heading = (anchor - pos).normalized()
+	var next = game.slide(pos, (anchor - pos).limit_length(dt * speed), 5, officer)
+	walking = next != pos
+	pos = next

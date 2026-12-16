@@ -1,6 +1,6 @@
-# Florida Man
+# Florida Man 0.2 — Trailer Park Chaos
 
-BreakGod Studios • Godot 4.3 stable • GDScript • Landscape • Opening chapter prototype
+BreakGod Studios • Godot 4.3 stable • GDScript • Landscape • Palmetto Pines
 
 ![Palmetto Pines at sunset](art/sunset.png)
 
@@ -29,7 +29,11 @@ Use the red mat to leave interiors. In the bag, select an item to use or equip i
 4. **Lawn and Order** — Kick the marked fence. Keep away from the sheriff until pursuit expires or walk to the release mat after arrest.
 5. **The Trailer Park Champion** — Cross three road markers eastward in 15 seconds, land a hit on Buck and talk to him. Free roaming continues.
 
-Cyan markers indicate errands. Catch the wallet raccoon, drive the mower east from START to FINISH in seven seconds, find the gnome, bring peas to Flo and carry the trolley to the MART door. Orange marks a passing incident. Approach and use Help for respect, or hit the incident to attract police.
+Cyan markers indicate errands. Catch the wallet raccoon, drive the mower east from START to FINISH in seven seconds, find the gnome, bring peas to Flo and carry the trolley to the MART door. Orange marks one of 15 rotating encounters. Approach and interact to help, earn cash and respect, and occasionally get supplies or a mower repair. Strike an encounter to cause a disturbance, earn infamy and attract police. Both choices can produce a Florida Times headline. Find those alongside the original mission editions in the pause menu.
+
+A park day lasts six real minutes while playing. The HUD shows park time, and residents change destinations and dialogue by time of day. Break or throw flamingos, cones and coconuts, or open the picnic cooler for a soda and take the cooler with you.
+
+The sheriff responds at one star. At two, patrol officers join in. At three, a roadblock obstructs one lane and a K9 drains stamina while officers try to arrest you. Dodge, break contact until the pursuit clock expires, or serve time and use the release mat.
 
 ## Test
 
@@ -41,18 +45,18 @@ godot --headless --quit-after 5
 godot --headless -s Test.gd
 ```
 
-Expect 30 checks and zero failures. Check stderr for engine errors too. Tests use `user://test-park.dat`, separate from `user://park.dat`. They simulate joystick input and driving, place actors at objectives, exercise mission and errand transitions, combat, arrest, respawn, buying, selling, gear, saves and events. They do not validate a continuous unaided playthrough or real device gestures.
+Expect 64 checks and zero failures. Check stderr for engine errors too. Tests use `user://test-park.dat`, separate from `user://park.dat`. They simulate joystick input and driving, place actors at objectives, exercise mission and errand transitions, combat, arrest, respawn, buying, selling, gear, saves and events. They do not validate a continuous unaided playthrough or real device gestures.
 
 For manual QA, play the route above with keyboard and multi-touch separately. Try saving in a room and during pursuit, restarting, then checking Continue and The Florida Times. Verify safe areas and joystick plus simultaneous action presses on physical devices.
 
 ## Scope and limitations
 
-- **World** — 12 trailers, three services, a swamp, picnic area, procedural tiles, prop collisions and a reusable interior scene. Rooms share a layout. Some props are decorative. Collision uses simple footprints and vehicles can overlap characters.
-- **Residents** — Ten named locals and five pedestrians use timed wandering, conversation, flight, defense and pursuit states. Named memories store the latest important encounter. Routines are short patrols around home, without a full day/night schedule. NPCs can snag on scenery.
-- **Combat and law** — Seven props, throws, stamina, knockback, brief impact pauses and a synthesized hit effect. Durability resets when re-equipping a stored prop. One and two stars deploy the sheriff and backup. Stars three through five are reserved only. Jail is a short walk to release.
-- **Progression** — Six activity counters drive displayed attributes. Strength affects damage. Respect affects first meetings and prices. Infamy gates the final contest. Other attribute effects and balancing are unfinished. The mower race is a time trial. The championship uses a scripted rival pace.
-- **Events and news** — Five timed outdoor vignettes share intervention logic. They pause indoors and have limited simulation. Ten fixed collectible headlines appear in the scrapbook. Separate achievement editions and shareable front pages remain planned.
-- **Persistence** — Appearance, money, inventory, gear, skills, XP, relationships, latest memories, criminal record, chapter, errands, papers, vehicle positions and location persist. Continue resumes on foot. Temporary races, NPC positions and active incidents reset. No save migration, corruption recovery or cloud sync yet.
+- **World** — Twelve trailers and three service buildings share a shell with distinct furniture arrangements, palettes and collision. Palmetto Pines remains the playable district.
+- **Residents** — Ten named locals have three outdoor schedule destinations and situation-dependent dialogue. The grid planner routes them around solid scenery. Routines remain outdoors so story characters stay accessible.
+- **Combat and law** — Eleven props, melee and swept throws, breakable scenery, directional knockback, three impact sounds, sheriff, patrol, K9 and roadblock. Stars four and five are reserved. Durability still resets when re-equipping a stored prop.
+- **Progression** — The existing opening chapter, errands and activity counters remain. The mower race is a time trial and the championship uses a scripted rival pace.
+- **Events and news** — Fifteen incidents rotate in shuffled order. Headlines use the actual outcome, player name, prop and milestone where applicable. Incidents pause indoors.
+- **Persistence** — Existing saves gain defaults for time of day, headlines and broken props. Continue resumes on foot. Temporary races, NPC positions and active incidents reset.
 - **Platforms** — Desktop prototype with landscape touch controls. The web export was smoke-tested in Chromium with emulated iPhone and Android touch settings. Physical devices and Safari remain unverified. No native signing or store integration. Only Palmetto Pines is installed. The entitlement flag is a placeholder for a future single unlock. No payments or ads.
 
 ## Browser play and GitHub Pages
@@ -75,7 +79,6 @@ Open the local server in a WebGL 2 browser. Linux x86-64 CI installs the verifie
 
 ## Roadmap
 
-1. Split mission and dispatch logic out of Main.gd. Expand Test.gd with continuous navigation, save migration and device input tests.
-2. Add navigation around buildings, richer interiors, unique daily schedules, event outcomes and combat animation frames. Tune races and the camera on phones.
-3. Extend dispatch with roadblocks and dogs, tactical units and the Florida Man Task Force. Add achievement editions and newspaper sharing.
-4. Build Downtown, the Swamp, Sunburn Beach, Billionaire Boulevard and the theme park. Validate the free chapter independently before introducing a single full-game unlock.
+- Test on physical iPhone and Android devices and tune safe areas.
+- Expand encounter-specific behavior, resident schedules and the newspaper scrapbook.
+- Add stronger save recovery and extend patrol behavior before adding more districts.

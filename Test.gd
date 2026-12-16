@@ -160,6 +160,103 @@ func run():
 	g.event_pos = g.p
 	g.interact()
 	check(g.event == -1, "event intervention")
+	# Load a save structured exactly like 0.1 and keep its existing fields.
+	var legacy = g.Chapter.fresh()
+	for key in ["world_time", "headlines", "broken_props"]:
+		legacy.erase(key)
+	legacy.cash = 127
+	legacy.issues = [0, 5]
+	legacy.step = 2
+	g.start(legacy)
+	check(g.s.cash == 127 and g.s.issues == [0, 5] and g.s.step == 2, "legacy progress")
+	check(
+		g.s.has("world_time") and g.s.headlines.is_empty() and g.s.broken_props.is_empty(),
+		"legacy defaults"
+	)
+	g.s.world_time = g.DAY_LENGTH - .01
+	g._physics_process(.03)
+	check(g.s.world_time < .1 and g.phase() == 2, "clock rolls over")
+	var path = g.park.route(Vector2(110, 145), Vector2(110, 48))
+	check(path.size() > 8, "route detours around trailer")
+	check(Array(path).all(func(point): return g.park.clear(point, 6)), "route stays clear")
+	g.room.configure(0)
+	var first_layout = g.room.furniture.duplicate()
+	g.room.configure(1)
+	check(
+		first_layout != g.room.furniture and g.room.clear(Vector2(200, 175), 5),
+		"interior layout and exit"
+	)
+	var drawn = {}
+	for i in g.EVENTS.size():
+		drawn[g.encounters.next()] = true
+	check(drawn.size() == 15, "encounter deck includes all fifteen")
+	for i in g.EVENTS.size():
+		g.event = i
+		var before = g.s.cash
+		g.resolve_encounter(true)
+		check(
+			g.event == -1 and g.s.cash > before and g.s.headlines.has("help_%d" % i),
+			"help encounter %d" % i
+		)
+	check(
+		g.s.step == 2 and g.s.issues == [0, 5],
+		"encounters leave story and errand identifiers intact"
+	)
+	g.p = Vector2(380, 350)
+	for i in 3:
+		g.crime()
+	check(g.s.stars == 3 and g.crowd.size() == 18 and g.roadblock.has_area(), "three-star dispatch")
+	var block = g.roadblock.get_center()
+	check(g.slide(block - Vector2(12, 0), Vector2(12, 0)) != block, "roadblock collision")
+	g.save_game()
+	g.start(g.Chapter.read_game(g.save_path))
+	check(
+		g.s.stars == 3 and g.crowd.size() == 18 and g.s.headlines.has("help_14"),
+		"reload three-star dispatch and headlines"
+	)
+	g.s.stars = 0
+	g.outdoors(.016)
+	check(g.crowd.size() == 15 and !g.roadblock.has_area(), "clear dispatch")
+	g.p = g.SPOTS[8]
+	var sodas = g.s.bag.Soda
+	g.interact()
+	check(g.s.hand == "Cooler" and g.s.bag.Soda == sodas + 1, "open and equip cooler")
+	g.p = g.SPOTS[7] - Vector2(10, 0)
+	g.face = Vector2.RIGHT
+	g.strike("Hit")
+	check(7 in g.s.broken_props and g.s.headlines.has("broken_7"), "break a new prop")
+	g.s.step = 9
+	g.p = Vector2(340, 190)
+	g.crowd[0].pos = g.p + Vector2(10, 0)
+	g.event = 3
+	g.event_pos = g.crowd[0].pos
+	g.attack = 0
+	g.strike("Hit")
+	check(g.s.step == 10 and g.event == 3 and !g.s.stars, "story duel wins overlapping encounter")
+	g.s.step = 11
+	g.event = -1
+	g.p = Vector2(400, 190)
+	for i in 3:
+		g.crime()
+	g.heat = .01
+	g.outdoors(.02)
+	check(g.s.stars == 0 and g.s.headlines.has("escape"), "escape three-star dispatch")
+	var stick_touch = InputEventScreenTouch.new()
+	stick_touch.index = 1
+	stick_touch.position = Vector2(160, 339)
+	stick_touch.pressed = true
+	g.ui._input(stick_touch)
+	var button_touch = InputEventScreenTouch.new()
+	button_touch.index = 2
+	button_touch.position = g.ui.BUTTONS.Run
+	button_touch.pressed = true
+	g.ui._input(button_touch)
+	check(g.ui.axis().x > .8 and g.ui.held("Run"), "simultaneous joystick and sprint")
+	button_touch.pressed = false
+	g.ui._input(button_touch)
+	check(g.ui.axis().x > .8 and !g.ui.held("Run"), "releasing action preserves steering")
+	g.ui.reset_touch()
+	check(g.ui.axis() == Vector2.ZERO and !g.ui.held("Run"), "focus recovery clears touch")
 	g.audio.stop()
 	await create_timer(.25).timeout
 	print(count, " checks, ", failures, " failures")
