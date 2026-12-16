@@ -1,0 +1,16 @@
+config_version=5
+[application]
+config/name="Florida Man"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+[display]
+window/size/viewport_width=800
+window/size/viewport_height=450
+window/stretch/mode="viewport"
+window/handheld/orientation=0
+[input_devices]
+pointing/emulate_mouse_from_touch=true
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
