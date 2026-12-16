@@ -7,6 +7,7 @@ const SKIN = ["ffca8a", "ab6448", "f1a471", "754137"]
 const SHIRT = ["f84d50", "3266ba", "ffb728", "52d6bd", "b256a4"]
 const INK = "242039"
 var g
+var visible_park = Rect2()
 
 
 func block(x, y, a, b, c):
@@ -83,6 +84,9 @@ func person(at, look, direction, walking, action = false, zoom = 1, identity = -
 		2:
 			block(-7, -21 + a, 3, 13, hair)
 			block(5, -21 + a, 3, 13, hair)
+	if identity < 0 and "Sun hat" in g.s.gear:
+		block(-6, -25 + a, 12, 5, "f7b65d")
+		block(-10, -21 + a, 20, 2, "d98d40")
 	if identity in [0, 2, 6, 7, 20, 22]:
 		block(-6, -23 + a, 12, 4, shirt)
 		block(-7 + eye_offset, -20 + a, 15, 2, fabric)
@@ -130,6 +134,14 @@ func prop(at, i):
 		10:
 			draw_circle(Vector2(0, -5), 5, Color("8b5048"))
 			block(-2, -7, 3, 2, "f5d285")
+		11, 12:
+			draw_line(Vector2(-5, 1), Vector2(3, -13), Color("d6a064"), 3)
+			if i == 11:
+				block(-1, -18, 9, 9, "6aa8a0")
+				block(0, -17, 7, 2, "b2dbc2")
+			else:
+				block(-4, -17, 15, 6, "705b91")
+				block(-4, -17, 3, 6, "b697bf")
 		_:
 			draw_line(
 				Vector2(-4, 0),
@@ -155,12 +167,18 @@ func _draw():
 				prop(Vector2(130 + i * 28, 106), i)
 		label(Vector2(200, 186), "RELEASE" if g.s.room == 13 else "EXIT")
 	else:
+		# Match the world camera and allow for tall sprites and overhead labels.
+		visible_park = Rect2(g.camera - Vector2(200, 112.5), Vector2(400, 225)).grow(70)
 		for i in 15:
 			var pt = g.park.doors[i]
+			if !visible_park.has_point(pt):
+				continue
 			if g.s.home and i == 0:
 				block(pt.x - 25, pt.y - 31, 50, 6, "ffbf40")
 			label(pt - Vector2(0, 36), g.park.SIGNS[i])
 		for i in g.SPOTS.size():
+			if !visible_park.has_point(g.SPOTS[i]):
+				continue
 			if i in g.s.broken_props:
 				for chip in 4:
 					var offset = Vector2(chip * 4 - 7, chip % 2 * 4)
@@ -227,6 +245,8 @@ func _draw():
 						g.event == 1 and sin(g.clock * 5) < 0
 					)
 		for npc in g.crowd:
+			if !visible_park.has_point(npc.pos):
+				continue
 			if npc.mode == g.Resident.Mode.DOWN:
 				label(npc.pos, "Z z z")
 				continue
@@ -261,11 +281,19 @@ func _draw():
 					npc.pos - Vector2(0, 29),
 					g.Resident.PEOPLE[i][0] if i < 10 else ("K9" if i == 22 else "LAW")
 				)
-		for i in 2:
+		draw_legend()
+		for i in g.Vehicle.TYPES.size():
+			if i > 1 and g.Vehicle.TYPES[i][0] not in g.s.owned:
+				continue
 			var at = g.vehicle(i)
+			if !visible_park.has_point(at):
+				continue
 			var width = 1 if i != g.car or g.engine.facing.x >= 0 else -1
 			draw_set_transform(at.round(), 0, Vector2(width, 1))
-			draw_texture(MOWER if !i else TRUCK, Vector2(-33, -32))
+			if i < 2:
+				draw_texture(MOWER if !i else TRUCK, Vector2(-33, -32))
+			else:
+				draw_cart(i)
 			draw_set_transform(Vector2.ZERO)
 		if !g.shot.is_empty():
 			prop(g.shot.point, g.ITEMS.keys().find(g.shot.item))
@@ -291,3 +319,60 @@ func raccoon(at):
 	block(at.x, at.y - 10, 11, 4, INK)
 	for x in [2, 7]:
 		block(at.x + x, at.y - 9, 2, 2, "ffffff")
+
+
+func draw_cart(index):
+	var paint = "79d7a8" if index == 2 else "ec9b53"
+	block(-21, -3, 43, 5, "20233869")
+	for x in [-15, 12]:
+		block(x, -8, 9, 10, INK)
+		block(x + 2, -5, 5, 4, "636583")
+	block(-20, -14, 42, 8, paint)
+	block(-18, -9, 38, 4, Color(paint).darkened(.3))
+	block(-14, -25, 2, 14, INK)
+	block(9, -25, 2, 14, INK)
+	block(-17, -27, 31, 4, paint)
+	block(-12, -19, 10, 7, "644b61")
+	block(18, -13, 4, 3, "fff2cb")
+
+
+func draw_legend():
+	if g.s.step < 4:
+		return
+	for hub in [g.Legend.BOARD, g.Legend.ARENA, g.Legend.POND, g.Legend.TRADE, g.Legend.MOTORS]:
+		if !visible_park.has_point(hub):
+			continue
+		var title = {
+			g.Legend.BOARD: "Job board", g.Legend.ARENA: "Rec court", g.Legend.POND: "Fishing dock",
+			g.Legend.TRADE: "Second-hand", g.Legend.MOTORS: "Motors"
+		}[hub]
+		draw_circle(hub, 16, Color("ddb6ef90"), false, 1)
+		label(hub - Vector2(0, 16), title, "e6a4ff")
+	if g.legend.run.is_empty():
+		return
+	var run = g.legend.run
+	var at = g.legend.point()
+	if !visible_park.has_point(at) and run.title != "Alligator relocation":
+		return
+	var color = Color("e6a4ff")
+	draw_arc(at, 18 + sin(g.clock * 6) * 2, 0, TAU, 20, color, 2)
+	match run.title:
+		"Lawn mowing":
+			for x in range(-10, 11, 4):
+				draw_line(at + Vector2(x, 3), at + Vector2(x + 2, -9), color, 2)
+		"Rubbish collection", "Scrap metal collection", "Junk collecting":
+			prop(at, 1 if run.title == "Rubbish collection" else 9)
+		"Alligator relocation":
+			draw_texture(GATOR, run.gator - Vector2(24, 18))
+		"Handyman jobs":
+			prop(at, 12)
+		"Mower race":
+			draw_line(at, at - Vector2(0, 20), Color.WHITE, 2)
+			draw_rect(Rect2(at - Vector2(0, 20), Vector2(13, 8)), color)
+		"Fishing":
+			var float_at = at + Vector2(23, sin(g.clock * 5) * 2)
+			draw_line(at - Vector2(0, 10), float_at, Color("f5eed4"), 1)
+			draw_circle(float_at, 4 if g.legend.timing(g) else 2, color)
+		"Arm wrestling", "Fighting tournament":
+			person(at + Vector2(16, -8), [1, 1, 4, 2], Vector2.LEFT, false, g.legend.timing(g), 1, 5)
+	label(at - Vector2(0, 32), run.title, "e6a4ff")
