@@ -5,6 +5,7 @@ const Vehicle = preload("res://Vehicle.gd")
 const Park = preload("res://Park.gd")
 const UI = preload("res://UI.gd")
 const Art = preload("res://Art.gd")
+const Encounters = preload("res://Encounters.gd")
 const ITEMS = {
 	"Chair": [18, 4, 110],
 	"Bin": [22, 3, 125],
@@ -12,27 +13,41 @@ const ITEMS = {
 	"Noodle": [12, 6, 160],
 	"Blower": [16, 7, 200],
 	"Pan": [24, 6, 100],
-	"Trolley": [32, 3, 195]
+	"Trolley": [32, 3, 195],
+	"Flamingo": [13, 3, 135],
+	"Cooler": [24, 2, 170],
+	"Traffic cone": [11, 5, 100],
+	"Coconut": [19, 1, 150]
 }
 const GOODS = {
 	"Chips": 6, "Soda": 4, "Bat": 20, "Boots": 25, "Shirt": 14, "Pickup": 80, "Awning": 45
 }
 const SPOTS = [
-	Vector2(490, 602),
+	Vector2(521, 602),
 	Vector2(143, 140),
 	Vector2(328, 275),
 	Vector2(450, 414),
 	Vector2(200, 390),
-	Vector2(515, 580),
-	Vector2(310, 480)
+	Vector2(526, 575),
+	Vector2(310, 480),
+	Vector2(228, 220),
+	Vector2(263, 467),
+	Vector2(675, 360),
+	Vector2(535, 661)
 ]
 const SIDES = [
 	Vector2(640, 232), Vector2(95, 360), Vector2(708, 473), Vector2(145, 645), Vector2(310, 480)
 ]
-const EVENTS = ["Loose gator", "Lawn feud", "Hot pursuit", "Raccoon raid", "Ghost mower"]
-# Dispatch slots above two stars are reserved for later districts.
+const EVENTS = Encounters.EVENTS
+# Dispatch slots above three stars are reserved for later districts.
 const DISPATCH = ["Clear", "Sheriff", "Patrol", "Roadblock and K9", "Tactical", "Task Force"]
-const MAX_ACTIVE_STARS = 2
+const MAX_ACTIVE_STARS = 3
+const DAY_LENGTH = 360.0
+var encounters = Encounters.new()
+var roadblock = Rect2()
+var attack_kind = ""
+var impact_at = Vector2.ZERO
+var lighting = CanvasModulate.new()
 const FULL_GAME_UNLOCKED = false
 var installed_districts = [0]
 
@@ -75,24 +90,23 @@ var event_pos = Vector2.ZERO
 var event_time = 12.0
 var shot = {}
 var audio = AudioStreamPlayer.new()
+var hit_sounds = {}
 var sound = true
 
 
 func _ready():
+	add_child(lighting)
 	add_child(park)
 	add_child(room)
 	add_child(art)
 	art.g = self
-	add_child(ui)
+	var hud_layer = CanvasLayer.new()
+	add_child(hud_layer)
+	hud_layer.add_child(ui)
 	ui.g = self
 	add_child(audio)
-	var clip = AudioStreamWAV.new()
-	var bytes = PackedByteArray()
-	for n in 1800:
-		bytes.append(int(100 * sin(n * .2 + n * n * .0001) * (1 - n / 1800.0)) & 255)
-	clip.data = bytes
-	clip.mix_rate = 16000
-	audio.stream = clip
+	for kind in ["Hit", "Kick", "Throw"]:
+		hit_sounds[kind] = make_hit_sound(kind)
 	park.scale = Vector2(2, 2)
 	room.scale = park.scale
 	art.scale = park.scale
@@ -101,9 +115,34 @@ func _ready():
 	ui.open("title")
 
 
+func make_hit_sound(kind):
+	var clip = AudioStreamWAV.new()
+	var bytes = PackedByteArray()
+	var frequency = {"Hit": 155.0, "Kick": 85.0, "Throw": 290.0}[kind]
+	var noise = RandomNumberGenerator.new()
+	noise.seed = 294
+	for sample in 1600:
+		var t = sample / 16000.0
+		var envelope = pow(1 - sample / 1600.0, 2.5)
+		var tone = sin(TAU * frequency * t * (1 - t * 3))
+		var snap = noise.randf_range(-1, 1) * exp(-t * 50)
+		bytes.append(int((tone * 65 + snap * 49) * envelope) & 255)
+	clip.data = bytes
+	clip.mix_rate = 16000
+	return clip
+
+
 func start(state):
-	s = state
+	if !(state is Dictionary):
+		return note("Could not read the save.")
+	s = Chapter.fresh()
+	s.merge(state, true)
+	encounters.deck.clear()
+	roadblock = Rect2()
 	p = Vector2(s.location[0], s.location[1])
+	if s.room < 0 and !park.clear(p, 5):
+		var cell = park.closest_cell(p)
+		p = Vector2(cell) * 12 if cell.x >= 0 else Vector2(110, 146)
 	car = -1
 	crowd.clear()
 	for i in 15:
@@ -132,12 +171,55 @@ func start(state):
 
 func update_view():
 	park.visible = s.room < 0 and ui.page not in ["title", "create"]
+	room.configure(s.room)
+	var light = clampf((sin((s.world_time / DAY_LENGTH - .25) * TAU) + .42) * 1.1, 0, 1)
+	lighting.color = Color("647bb1").lerp(Color.WHITE, light) if park.visible else Color.WHITE
 	room.visible = s.room >= 0 and ui.page not in ["title", "create"]
 	park.position = -2 * camera.round() + Vector2(400, 225)
 	art.position = park.position if s.room < 0 else Vector2.ZERO
 	art.visible = park.visible or room.visible
 	art.queue_redraw()
 	ui.queue_redraw()
+
+
+func phase():
+	if s.world_time < 75 or s.world_time >= 255:
+		return 2
+	return 0 if s.world_time < 165 else 1
+
+
+func publish(key, title):
+	if !s.headlines.has(key):
+		s.headlines[key] = title
+
+
+func resolve_encounter(helped):
+	var index = event
+	var incident = EVENTS[index]
+	event = -1
+	if helped:
+		s.cash += incident[5]
+		s.respect += 1
+		s.skills[4] += 1
+		s.xp += 10
+		match index:
+			4, 14:
+				s.condition[0] = mini(Vehicle.TYPES[0][4], s.condition[0] + 12)
+			6, 11:
+				add_item("Soda" if index == 6 else "Chips")
+			2, 9:
+				s.skills[1] += 3
+		publish("help_%d" % index, "%s %s" % [s.name, incident[2]])
+		note("%s: %s! +$%d" % [incident[1], incident[2], incident[5]])
+	else:
+		s.infamy += 1
+		s.xp += 5
+		publish(
+			"chaos_%d" % index,
+			"%s Accused of Turning %s Into a Contact Sport" % [s.name, incident[0]]
+		)
+		crime()
+		note("Civic disruption! +1 infamy")
 
 
 func save_game():
@@ -170,14 +252,23 @@ func advance():
 		reward(before)
 
 
-func slide(origin, delta_move, r = 5):
+func slide(origin, delta_move, r = 5, police = false):
 	var at = origin
 	for offset in [Vector2(delta_move.x, 0), Vector2(0, delta_move.y)]:
 		var next = at + offset
 		if s.room >= 0:
-			if Rect2(86, 76, 228, 112).has_point(next):
+			if room.clear(next, r):
 				at = next
-		elif park.clear(next, r):
+		elif (
+			park.clear(next, r)
+			and !(
+				!police
+				and s.stars == 3
+				and roadblock.has_area()
+				and roadblock.grow(r).has_point(next)
+				and !roadblock.grow(r).has_point(at)
+			)
+		):
 			at = next
 	return at
 
@@ -219,9 +310,9 @@ func context():
 		list.append(["Enter", i, park.doors[i]])
 		if crowd[i].mode != Resident.Mode.DOWN:
 			list.append(["Talk", i, crowd[i].pos])
-	for i in 7:
-		if i not in s.removed:
-			list.append(["Grab", i, SPOTS[i]])
+	for i in SPOTS.size():
+		if i not in s.removed and i not in s.broken_props:
+			list.append(["Open" if i == 8 else "Grab", i, SPOTS[i]])
 	for i in 4:
 		if i + 5 not in s.issues and !(i == 3 and s.delivery):
 			list.append(["Errand", i, side_pos(i)])
@@ -286,6 +377,11 @@ func interact():
 			car = i
 			p = vehicle(i)
 			engine.speed = 0
+		"Open":
+			add_item("Soda")
+			equip("Cooler")
+			s.removed.append(i)
+			note("Cooler opened. Soda in bag, cooler in hand.")
 		"Grab":
 			equip(ITEMS.keys()[i])
 			s.removed.append(i)
@@ -301,11 +397,7 @@ func interact():
 				_:
 					reward(i + 5)
 		"Help":
-			event = -1
-			s.respect += 1
-			s.skills[4] += 1
-			s.xp += 10
-			note("Crisis averted! +1 respect")
+			resolve_encounter(true)
 
 
 func talk(i):
@@ -313,10 +405,10 @@ func talk(i):
 		return note("Tourist: Is this the line for the beach?")
 	var person = Resident.PEOPLE[i]
 	var key = person[0]
-	var line = person[2]
-	if s.memory.has(key):
-		line = "Still remember that " + s.memory[key] + ", " + s.name + "."
-	else:
+	var line = Resident.LINES[i][phase()] if s.memory.has(key) else person[2]
+	if s.memory.get(key) == "dust-up":
+		line += " And no rematch."
+	if !s.memory.has(key):
 		s.friends[key] = 1 + s.respect / 5
 		s.memory[key] = "first hello"
 	s.skills[3] += 1
@@ -405,16 +497,25 @@ func hurt(amount):
 
 func crime():
 	s.stars = min(MAX_ACTIVE_STARS, s.stars + 1)
-	heat = 12
+	heat = [0, 12, 15, 19][s.stars]
+	if s.stars == 3:
+		publish("three_stars", "%s Earns Three Stars From Sheriff, Zero From Travel Guide" % s.name)
 	dispatch()
 
 
 func dispatch():
 	if crowd[2].pos.distance_to(p) > 175:
 		crowd[2].pos = backup_point(1)
-	if s.stars == 2 and crowd.size() == 15:
+	if s.stars >= 2 and crowd.size() == 15:
 		for i in [-1, 1]:
 			crowd.append(Resident.new(21 + i, backup_point(i)))
+	if s.stars == 3 and crowd.size() == 17:
+		crowd.append(Resident.new(22, backup_point(1) + Vector2(0, 5)))
+		var lane = [190, 360, 530].reduce(
+			func(a, b): return a if absf(a - p.y) < absf(b - p.y) else b
+		)
+		var barrier_x = clampf(p.x + (115 if p.x < 390 else -115), 80, 700)
+		roadblock = Rect2(barrier_x, lane - 12, 8, 24)
 
 
 func backup_point(side):
@@ -438,8 +539,9 @@ func arrest():
 func strike(kind):
 	if car >= 0 or s.room >= 0 or attack > 0 or s.energy < 8 or dodge > 0:
 		return
-	if kind == "Throw" and s.hand == "":
+	if kind == "Throw" and (s.hand == "" or !shot.is_empty()):
 		return
+	attack_kind = kind
 	attack = .32
 	s.energy -= 8
 	s.skills[0] += 1
@@ -468,18 +570,45 @@ func impact(point, spec, item, kind):
 		crime()
 		crowd[2].pos = Vector2(180, 355)
 		hit = true
-	if event >= 0 and point.distance_to(event_pos) < 22:
-		crime()
-		event = -1
-		hit = true
-	for npc in crowd:
-		if npc.mode == Resident.Mode.DOWN or npc.pos.distance_to(point) > 21:
+	var story_duel = s.step == 9 and point.distance_to(crowd[0].pos) <= 21
+	if event >= 0 and point.distance_to(event_pos) < 19 and !hit and !story_duel:
+		resolve_encounter(false)
+		show_impact(point, kind)
+		return true
+	if !hit and !story_duel:
+		for i in range(7, SPOTS.size()):
+			if i not in s.removed and i not in s.broken_props and point.distance_to(SPOTS[i]) < 12:
+				s.broken_props.append(i)
+				publish(
+					"broken_%d" % i, "%s Breaks %s, Calls It Modern Art" % [s.name, ITEMS.keys()[i]]
+				)
+				hit = true
+				break
+	var candidates = crowd.duplicate()
+	candidates.sort_custom(
+		func(a, b): return a.pos.distance_squared_to(point) < b.pos.distance_squared_to(point)
+	)
+	for npc in candidates:
+		if story_duel and npc.id != 0:
 			continue
+		if (
+			npc.mode == Resident.Mode.DOWN
+			or npc.pos.distance_to(point) > (17 if kind == "Throw" else 21)
+		):
+			continue
+		if !park.clear((npc.pos + point) * .5, 1):
+			continue
+		if kind != "Throw" and (npc.pos - p).dot(face) < -3:
+			continue
+		if hit and !((s.step == 9 or s.step == 10) and npc.id == 0):
+			break
 		var duel = npc.id == 0 and s.step == 9
 		if duel:
 			advance()
-		npc.hp -= spec[0] + s.skills[0] / 10
-		npc.velocity = (npc.pos - p).normalized() * spec[2]
+		if !duel:
+			npc.hp -= spec[0] + s.skills[0] / 10
+		var direction = shot.get("dir", face) if kind == "Throw" else face
+		npc.velocity = direction * spec[2]
 		if npc.id < 10:
 			var key = Resident.PEOPLE[npc.id][0]
 			s.memory[key] = "dust-up"
@@ -500,10 +629,17 @@ func impact(point, spec, item, kind):
 		hit = true
 		break
 	if hit:
-		freeze = .075
-		if sound:
-			audio.play()
+		show_impact(point, kind)
 	return hit
+
+
+func show_impact(point, kind):
+	impact_at = point
+	freeze = .085
+	art.queue_redraw()
+	if sound:
+		audio.stream = hit_sounds[kind]
+		audio.play()
 
 
 func drive_checks(dt):
@@ -531,6 +667,7 @@ func _physics_process(dt):
 		freeze -= dt
 		return
 	clock += dt
+	s.world_time = fposmod(s.world_time + dt, DAY_LENGTH)
 	notice -= dt
 	dodge -= dt
 	attack -= dt
@@ -555,25 +692,48 @@ func _physics_process(dt):
 		p = slide(p, (face * 182 if dodge > 0 else axis * speed) * dt)
 	if s.room < 0:
 		outdoors(dt)
-	camera = camera.lerp(p, 1 - exp(-8 * dt))
+	else:
+		engine.speed = 0
+	var lead = engine.facing * minf(28, engine.speed * .18) if car >= 0 else axis * 13
+	camera = camera.lerp(p + lead, 1 - exp(-9 * dt))
 	update_view()
 
 
 func outdoors(dt):
 	if !shot.is_empty():
-		shot.point += shot.dir * dt * 210
-		shot.life -= dt
-		if shot.life <= 0 or impact(shot.point, shot.spec, shot.item, "Throw"):
-			shot = {}
-	if !s.stars and crowd.size() > 15:
-		crowd.resize(15)
+		var distance = dt * 210
+		var segments = maxi(1, ceili(distance / 5))
+		for segment in segments:
+			shot.point += shot.dir * distance / segments
+			if !park.clear(shot.point, 1) or impact(shot.point, shot.spec, shot.item, "Throw"):
+				shot = {}
+				break
+		if !shot.is_empty():
+			shot.life -= dt
+			if shot.life <= 0:
+				shot = {}
+	if !s.stars:
+		roadblock = Rect2()
+		if crowd.size() > 15:
+			crowd.resize(15)
 	for npc in crowd:
 		npc.tick(self, dt)
 		if s.room >= 0:
 			return
 	if s.stars:
-		heat -= dt if crowd[2].pos.distance_to(p) > 45 else 0
+		var spotted = crowd.any(
+			func(npc):
+				return (
+					(npc.id == 2 or npc.id >= 20)
+					and npc.mode != Resident.Mode.DOWN
+					and npc.pos.distance_to(p) < 45
+				)
+		)
+		if !spotted:
+			heat -= dt
 		if heat <= 0:
+			if s.stars == 3:
+				publish("escape", "%s Evades Roadblock, Blames Unusually Fast Flip-Flops" % s.name)
 			s.stars = 0
 	if s.step == 7 and !s.stars:
 		advance()
@@ -623,13 +783,14 @@ func outdoors(dt):
 		reward(9)
 	event_time -= dt
 	if event_time <= 0:
-		event = randi_range(0, 4)
-		event_time = 26
-		event_pos = Vector2(40, [190, 360, 530].pick_random())
-		note(EVENTS[event] + " on road " + str(int(event_pos.y)) + "!")
-	if event == 1:
-		event_pos.x = 370 + sin(clock * 4) * 5
-	else:
-		event_pos.x += dt * (48 if event == 4 else 25)
-	if event_pos.x > 750:
-		event = -1
+		event = encounters.next()
+		event_time = 32
+		var incident = EVENTS[event]
+		event_pos = Vector2(
+			clampf(p.x - 85, 40, 570) if incident[4] else clampf(p.x + 70, 60, 700), incident[3]
+		)
+		note(incident[0] + " nearby. Find the orange marker!")
+	if event >= 0:
+		event_pos.x += dt * EVENTS[event][4]
+		if event_pos.x > 750:
+			event = -1

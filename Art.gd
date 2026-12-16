@@ -29,12 +29,18 @@ func label(at, t, c = "fff6cd"):
 	draw_set_transform(Vector2.ZERO)
 
 
-func person(at, look, direction, walking, action = false, zoom = 1):
+func person(at, look, direction, walking, action = false, zoom = 1, identity = -1):
 	draw_set_transform(at.round(), 0, Vector2(zoom, zoom))
 	var hair = HAIR[look[1]]
 	var skin = SKIN[look[3]]
 	var shirt = SHIRT[look[2]]
-	var stride = int(sin(g.clock * (21 if g.sprint else 13)) * 2) if walking else 0
+	var stride = roundi(sin(g.clock * (24 if g.sprint else 15) + identity) * 3) if walking else 0
+	var lean = roundi(direction.x * (2 if walking else 1))
+	var rear = direction.y < -.6
+	var profile = absf(direction.x) > .7
+	var eye_offset = roundi(direction.x * 3)
+	var shade = Color(skin).darkened(.26)
+	var fabric = Color(shirt).darkened(.3)
 	block(-7, -2, 15, 3, "20233869")
 	for side in [-1, 1]:
 		var x = side * 3 - 2 + stride * side
@@ -43,18 +49,29 @@ func person(at, look, direction, walking, action = false, zoom = 1):
 	block(-6, -13, 13, 9, INK)
 	block(-5, -12, 11, 7, shirt)
 	block(-2, -12, 4, 2, skin)
-	block(-5, -6, 11, 1, "a0474a")
+	block(-5, -6, 11, 2, fabric)
+	block(-4, -11, 8, 1, Color(shirt).lightened(.22))
+	if identity >= 0:
+		block(-2, -10, 4, 3, ["fff2cb", "65ddd2", "f9ca5e"][identity % 3])
+	else:
+		block(-2, -8, 4, 2, "fff2cb")
 	for side in [-1, 1]:
 		block(side * 6 - 1, -11, 3, 5, shirt)
 		block(side * 6 - 1, -8 - stride * side, 3, 3, skin)
 	var a = -int(abs(stride) > 1 or (!walking and sin(g.clock * 3) > .65))
 	block(-6, -22 + a, 13, 11, INK)
-	block(-5, -21 + a, 11, 9, skin)
-	if direction.y < -.6:
+	block(-5 + lean, -21 + a, 10, 9, skin)
+	block(-5 + lean, -15 + a, 10, 3, shade)
+	block(-6 + lean, -18 + a, 2, 4, shade)
+	block(4 + lean, -17 + a, 2, 3, skin)
+	if rear:
 		block(-5, -20 + a, 11, 8, hair)
 	else:
-		for x in [-3, 2]:
-			block(x + round(direction.x * 2), -17 + a, 2, 2, INK)
+		for x in [0] if profile else [-3, 2]:
+			block(x + eye_offset, -17 + a, 2, 2, INK)
+			block(x + eye_offset, -17 + a, 1, 1, "fff2cb")
+		if identity in [4, 6]:
+			block(-5, -18 + a, 11, 3, "285064")
 		block(-1 + round(direction.x * 2), -13 + a, 3, 1, "883d45")
 	block(-6, -23 + a, 13, 5, hair)
 	block(-5, -22 + a, 7, 1, "fff1af80")
@@ -66,9 +83,15 @@ func person(at, look, direction, walking, action = false, zoom = 1):
 		2:
 			block(-7, -21 + a, 3, 13, hair)
 			block(5, -21 + a, 3, 13, hair)
+	if identity in [0, 2, 6, 7, 20, 22]:
+		block(-6, -23 + a, 12, 4, shirt)
+		block(-7 + eye_offset, -20 + a, 15, 2, fabric)
 	if action:
 		var end = direction * 15 - Vector2(0, 9)
-		draw_line(Vector2(0, -9), end, Color(skin), 4)
+		var kick = identity < 0 and g.attack_kind == "Kick"
+		var base = Vector2(0, -5 if kick else -9)
+		draw_line(base, end, Color("354165") if kick else Color(shirt), 5)
+		draw_line(base.lerp(end, .64), end, Color("f4ddac") if kick else Color(skin), 4)
 		draw_arc(
 			Vector2(0, -9), 18, direction.angle() - 1, direction.angle() + 1, 8, Color("fff7b8"), 2
 		)
@@ -89,6 +112,24 @@ func prop(at, i):
 			block(-5, -13, 11, 13, "235752")
 			block(-6, -15, 13, 3, INK)
 			block(-3, -11, 2, 9, "478870")
+		7:
+			block(-2, -11, 3, 11, "fd72ac")
+			block(0, -17, 3, 9, "fd72ac")
+			block(1, -17, 6, 3, "f9acd0")
+			block(6, -16, 3, 2, INK)
+		8:
+			block(-8, -11, 16, 11, "4389bf")
+			block(-8, -12, 16, 3, "fff2cb")
+			block(-2, -6, 4, 2, "d5eeec")
+		9:
+			draw_colored_polygon(
+				PackedVector2Array([Vector2(-7, 0), Vector2(0, -15), Vector2(7, 0)]),
+				Color("ff914f")
+			)
+			block(-3, -7, 7, 3, "fff2cb")
+		10:
+			draw_circle(Vector2(0, -5), 5, Color("8b5048"))
+			block(-2, -7, 3, 2, "f5d285")
 		_:
 			draw_line(
 				Vector2(-4, 0),
@@ -112,9 +153,6 @@ func _draw():
 		if g.s.room == 12:
 			for i in 6:
 				prop(Vector2(130 + i * 28, 106), i)
-		else:
-			for x in [120, 280]:
-				prop(Vector2(x, 112), 0)
 		label(Vector2(200, 186), "RELEASE" if g.s.room == 13 else "EXIT")
 	else:
 		for i in 15:
@@ -122,9 +160,19 @@ func _draw():
 			if g.s.home and i == 0:
 				block(pt.x - 25, pt.y - 31, 50, 6, "ffbf40")
 			label(pt - Vector2(0, 36), g.park.SIGNS[i])
-		for i in 7:
-			if i not in g.s.removed:
+		for i in g.SPOTS.size():
+			if i in g.s.broken_props:
+				for chip in 4:
+					var offset = Vector2(chip * 4 - 7, chip % 2 * 4)
+					draw_rect(Rect2(g.SPOTS[i] + offset, Vector2(3, 2)), Color("db865c"))
+			elif i not in g.s.removed:
 				prop(g.SPOTS[i], i)
+		if g.s.stars == 3 and g.roadblock.has_area():
+			draw_rect(g.roadblock, Color("242039"))
+			for stripe in range(0, 24, 6):
+				draw_rect(
+					Rect2(g.roadblock.position + Vector2(1, stripe), Vector2(6, 3)), Color("ffc54b")
+				)
 		for i in 4:
 			if i + 5 in g.s.issues or (i == 3 and g.s.delivery):
 				continue
@@ -152,7 +200,7 @@ func _draw():
 						block(pt.x + j, pt.y - 8 + abs(j) / 2, 2, 10, "fff541")
 		if g.event >= 0:
 			var at = g.event_pos
-			label(at - Vector2(0, 31), g.EVENTS[g.event])
+			label(at - Vector2(0, 31), g.EVENTS[g.event][0])
 			match g.event:
 				0:
 					draw_texture(GATOR, at - Vector2(32, 24))
@@ -161,6 +209,8 @@ func _draw():
 					prop(at + Vector2(-10, 1), 1)
 				4:
 					draw_texture(MOWER, at - Vector2(33, 36))
+				5, 7, 10, 11, 13, 14:
+					prop(at, [7, 8, 0, 5, 3, 9][[5, 7, 10, 11, 13, 14].find(g.event)])
 				_:
 					person(
 						at,
@@ -181,14 +231,36 @@ func _draw():
 				label(npc.pos, "Z z z")
 				continue
 			var i = npc.id
-			person(
-				npc.pos,
-				[i % 3, i % 5, 1 if i == 2 or i >= 20 else (i + 2) % 5, i % 4],
-				npc.heading,
-				npc.walking
-			)
+			if i == 22:
+				draw_set_transform(npc.pos.round(), 0, Vector2(-1 if npc.heading.x < 0 else 1, 1))
+				block(-9, -8, 16, 7, "984d35")
+				block(-3, -9, 7, 5, "354165")
+				block(4, -13, 7, 9, "d38e4a")
+				block(4, -16, 3, 6, INK)
+				block(9, -9, 5, 4, INK)
+				for leg in [-6, 4]:
+					block(leg + roundi(sin(g.clock * 22 + leg) * 2), -3, 3, 4, INK)
+				draw_set_transform(Vector2.ZERO)
+			else:
+				var look = (
+					g.Resident.LOOKS[i]
+					if i < 10
+					else [i % 3, i % 5, 1 if i >= 20 else (i + 2) % 5, i % 4]
+				)
+				person(
+					npc.pos,
+					look,
+					npc.heading,
+					npc.walking,
+					npc.mode == g.Resident.Mode.DEFEND and npc.cooldown > .8,
+					1,
+					i
+				)
 			if i < 10 or i >= 20:
-				label(npc.pos - Vector2(0, 29), g.Resident.PEOPLE[i][0] if i < 10 else "LAW")
+				label(
+					npc.pos - Vector2(0, 29),
+					g.Resident.PEOPLE[i][0] if i < 10 else ("K9" if i == 22 else "LAW")
+				)
 		for i in 2:
 			var at = g.vehicle(i)
 			var width = 1 if i != g.car or g.engine.facing.x >= 0 else -1
@@ -200,13 +272,17 @@ func _draw():
 		if g.target() != Vector2.ZERO:
 			label(g.target() - Vector2(0, 21 if g.s.step == 0 else 43), "▼", "ffdf43")
 	if g.car < 0:
-		person(g.p, g.s.look, g.face, g.moving, g.attack > .12)
+		var silhouette = g.p + (g.face * 3 if g.dodge > 0 else Vector2.ZERO)
+		person(silhouette, g.s.look, g.face, g.moving or g.dodge > 0, g.attack > .12)
 		if g.s.hand != "":
 			prop(g.p + g.face * (18 if g.attack > .12 else 9), g.ITEMS.keys().find(g.s.hand))
 		if g.dodge > 0:
 			draw_circle(g.p, 13, Color.WHITE, false, 1)
 	if g.freeze > 0:
-		label(g.p - Vector2(0, 35), "POW!", "ffbd46")
+		for ray in 7:
+			var direction = Vector2.from_angle(ray * TAU / 7)
+			draw_line(g.impact_at + direction * 5, g.impact_at + direction * 14, Color("ffdd7a"), 2)
+		label(g.impact_at - Vector2(0, 23), "POW!", "ffbd46")
 
 
 func raccoon(at):
