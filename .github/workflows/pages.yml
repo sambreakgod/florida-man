@@ -1,0 +1,52 @@
+name: Deploy Florida Man to GitHub Pages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.3 and verified web templates
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/godot-data"
+          echo "XDG_DATA_HOME=$XDG_DATA_HOME" >> "$GITHUB_ENV"
+          bash scripts/install-web-toolchain.sh "$RUNNER_TEMP/godot"
+      - name: Test and export
+        run: |
+          godot="$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
+          "$godot" --headless --editor --import
+          "$godot" --headless -s Test.gd
+          mkdir -p dist
+          touch dist/.gdignore
+          "$godot" --headless --export-release Web "$PWD/dist/index.html"
+          test -s dist/index.wasm
+          test -s dist/index.pck
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

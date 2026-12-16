@@ -7,6 +7,7 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 window/size/viewport_width=800
 window/size/viewport_height=450
 window/stretch/mode="viewport"
+window/stretch/aspect="keep"
 window/handheld/orientation=0
 [input_devices]
 pointing/emulate_mouse_from_touch=true

@@ -1,1 +1,3 @@
 .godot/
+/dist/
+/export_presets.cfg.local

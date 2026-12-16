@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Florida Man</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #242039; color: #fff2cb; }
+  body { font: 1rem system-ui, sans-serif; }
+  #canvas { display: block; touch-action: none; outline: none; }
+  #status, #rotate { position: fixed; z-index: 1; inset: 0; place-content: center; text-align: center;
+    padding: 2rem; background: #242039; }
+  #status { display: grid; }
+  #status[hidden], #rotate { display: none; }
+  @media (orientation: portrait) and (pointer: coarse) {
+    #rotate { display: grid; z-index: 2; }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas">Florida Man requires a browser with WebGL 2.</canvas>
+<div id="status" role="status">Loading Florida Man…</div>
+<div id="rotate">Turn your phone sideways to play Florida Man.</div>
+<script src="$GODOT_URL"></script>
+<script>
+  const statusPanel = document.getElementById("status");
+  const engine = new Engine($GODOT_CONFIG);
+  engine.startGame({
+    onProgress(current, total) {
+      if (total > 0) statusPanel.textContent = "Loading Florida Man… " + Math.round(100 * current / total) + "%";
+    }
+  }).then(() => { statusPanel.hidden = true; }).catch(error => {
+    statusPanel.textContent = "Florida Man could not start. " + error.message;
+  });
+</script>
+</body>
+</html>
